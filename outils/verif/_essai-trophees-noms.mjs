@@ -3,7 +3,6 @@
   renommage « Pingouin, manchot & cousins » -> « Happy Feet ».
   Ce que le renommage ne doit PAS faire, pour qui avait deja le trophee sous son ancien nom :
     - ecrire un « a debloque Happy Feet » dans le Fil (trophyEvents) ;
-    - remettre le trophee « a decouvrir » (mb-trophees-<uid>) ;
     - le faire scintiller dans la vitrine (vt-vu).
   Methode : un premier chargement remplit la memoire du navigateur, on y remet l'ancien nom (comme chez
   un membre qui n'a jamais vu le nouveau), puis on recharge et on compte.
@@ -78,18 +77,15 @@ async function allumer(page, nom){
 }
 async function photo(page, c, fichier){ await c.scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await c.screenshot({ path: S + '/' + fichier + '.png' }); }
 // Remet en memoire un ancien nom a la place de Happy Feet, sur des copies des etats du 1er chargement
-async function memoire(page, comp0, tro0, versAncien){
-  const r = n => n in RENOMS ? versAncien(n) : n, comp = structuredClone(comp0), tro = structuredClone(tro0);
+async function memoire(page, comp0, versAncien){
+  const r = n => n in RENOMS ? versAncien(n) : n, comp = structuredClone(comp0);
   for(const uid in comp.unlocked) comp.unlocked[uid] = comp.unlocked[uid].map(r);
   comp.holders = Object.fromEntries(Object.entries(comp.holders || {}).map(([n, h]) => [r(n), h]));
   await ecrireLS(page, 'mb-comp-state', comp);
-  tro.vus = tro.vus.map(r); tro.attente = (tro.attente || []).map(r);
-  await ecrireLS(page, 'mb-trophees-' + moi.id, tro);
 }
 async function bilan(page, titre){
   const fil = await page.evaluate(() => window.__ecritures.filter(e => e.includes('trophyEvents')));
-  const tro = await lire(page, 'mb-trophees-' + moi.id);
-  console.log(titre, '| ecritures dans le Fil :', fil.length, fil.map(e => e.split('/').pop()).join(' ; '), '| a decouvrir :', JSON.stringify(tro?.attente || []));
+  console.log(titre, '| ecritures dans le Fil :', fil.length, fil.map(e => e.split('/').pop()).join(' ; '));
 }
 
 const nav = await chromium.launch();
@@ -98,17 +94,17 @@ const erreurs = [];
   const ctx = await nav.newContext({ viewport: { width: 1400, height: 950 }, locale: 'fr-FR', serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', e => erreurs.push(String(e).slice(0, 200)));
-  // 1er chargement : remplit mb-comp-state et mb-trophees-<uid> sous les noms actuels
+  // 1er chargement : remplit mb-comp-state sous les noms actuels
   await charger(page); await page.waitForTimeout(16000);
-  const comp = await lire(page, 'mb-comp-state'), tro = await lire(page, 'mb-trophees-' + moi.id);
-  console.log('1er chargement | memoire remplie :', !!comp?.unlocked, !!tro?.vus);
+  const comp = await lire(page, 'mb-comp-state');
+  console.log('1er chargement | memoire remplie :', !!comp?.unlocked);
   for(const n in RENOMS) console.log('  ' + n + ' : detenteurs', (comp?.holders?.[n] || []).length, '| ' + moi.data.name + ' l a :', !!comp?.unlocked?.[moi.id]?.includes(n));
-  // Controle : des anciens noms que la table ne connait pas. L'essai doit VOIR le defaut (ecritures + a decouvrir).
-  await memoire(page, comp, tro, n => 'Inconnu ' + n);
+  // Controle : des anciens noms que la table ne connait pas. L'essai doit VOIR le defaut (ecritures dans le Fil).
+  await memoire(page, comp, n => 'Inconnu ' + n);
   await charger(page); await page.waitForTimeout(16000);
   await bilan(page, 'controle (noms inconnus, defaut attendu)');
   // Le vrai cas : les anciens noms des trophees
-  await memoire(page, comp, tro, n => RENOMS[n]);
+  await memoire(page, comp, n => RENOMS[n]);
   await charger(page); await page.waitForTimeout(16000);
   await bilan(page, 'ancien nom (rien attendu)        ');
   // Captures : Pic noir, Oiseau pelagique, Happy Feet, Calao allumes

@@ -6,8 +6,8 @@
 - Retirés : `_troEtat`, `_troMajAttente`, `_troLance`, `_troJoue` et leurs voisins, la CSS `.tro-dlg` / `.tro-sc*`.
   La pastille dorée de l'onglet ne compte plus que la vitrine (`_vitrineNbAttente`). Gardé : `_troNomActuel` (Fil).
 - La clé `mb-trophees-<uid>` reste dans les navigateurs, plus lue par rien.
-- Devenus caducs, laissés en place : les 5 essais `outils/verif/_essai-*troph*.mjs` qui pilotaient cette fenêtre.
-  Le film de présentation (`docs/VIDEO-DEROULE-V2.md`) montre encore cette scène.
+- Les 4 essais qui pilotaient cette fenêtre sont supprimés ; `_essai-trophees-noms.mjs` est allégé de sa partie
+  « à découvrir » et garde le contrôle du Fil (relancé le 30/11 : 17 annonces au contrôle, 0 sur le vrai cas). Le film de présentation (`docs/VIDEO-DEROULE-V2.md`) montre encore cette scène.
 
 ## Fiche espèce sans xeno-canto : v1120 et v1121 (19/11, ticket qg#84 fermé)
 - La fiche d'un oiseau de parcours joue nos copies et s'affiche sans attendre xeno-canto (0,1 s). Le cri, et tout
