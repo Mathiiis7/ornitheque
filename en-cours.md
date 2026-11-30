@@ -1,4 +1,13 @@
-# Où on en est (2026-11-19)
+# Où on en est (2026-11-30)
+
+## Ancienne fenêtre « Nouveau trophée » retirée : v1122 (30/11)
+- Elle datait d'avant la vitrine (30/10) et surveillait toute l'ancienne liste TROPHIES, trophées masqués compris :
+  « Rapaces diurnes Argent » est apparu à Mathis. Choix de Mathis : la retirer, pas la limiter à la vitrine.
+- Retirés : `_troEtat`, `_troMajAttente`, `_troLance`, `_troJoue` et leurs voisins, la CSS `.tro-dlg` / `.tro-sc*`.
+  La pastille dorée de l'onglet ne compte plus que la vitrine (`_vitrineNbAttente`). Gardé : `_troNomActuel` (Fil).
+- La clé `mb-trophees-<uid>` reste dans les navigateurs, plus lue par rien.
+- Devenus caducs, laissés en place : les 5 essais `outils/verif/_essai-*troph*.mjs` qui pilotaient cette fenêtre.
+  Le film de présentation (`docs/VIDEO-DEROULE-V2.md`) montre encore cette scène.
 
 ## Fiche espèce sans xeno-canto : v1120 et v1121 (19/11, ticket qg#84 fermé)
 - La fiche d'un oiseau de parcours joue nos copies et s'affiche sans attendre xeno-canto (0,1 s). Le cri, et tout
@@ -76,7 +85,7 @@
 - Reste ouvert : nombre de noms proposés, un essai par jour ou illimité, classement à vie ou par mois, que faire tant
   qu'il n'y a que 11 oiseaux.
 
-Dernière version : v1121 / app.js?v=693 (19/11, délai de xeno-canto). Prochaine : v1122 / 694.
+Dernière version : v1122 / app.js?v=694 (30/11, ancienne fenêtre de trophée retirée). Prochaine : v1123 / 695.
 - **v1115** : l'entraînement ne fait plus bouger la série (seuls les parcours comptent).
 - **v1114** : série d'un oiseau au quiz, règle « partout, sans aide » choisie par Mathis (`_pcQuestionCompte`) :
   5 oiseaux mini, jamais « parmi 3 chants », jamais avec indices vus. Les séries déjà gagnées ne sont pas recalculées.
