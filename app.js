@@ -3249,9 +3249,6 @@ function _flushDirtyForView(viewName){
     renderTrophies(data);
     _trophiesDirty = false;
   }
-  if(viewName === 'trophies' && _troEtat().attente.length){
-    setTimeout(_troLance, 300);
-  }
 }
 
 function fmt(n){ return Math.round(n).toLocaleString('fr-FR'); }
@@ -6218,9 +6215,7 @@ function renderTrophies(data){
     // tiers ordre = ordre de TROPHY_TIERS (Bronze -> Emeraude), test par ordre.
     const tiersSorted = [...tiers].sort((a,b) => TROPHY_TIERS.findIndex(x=>x.key===a.tier) - TROPHY_TIERS.findIndex(x=>x.key===b.tier));
     let highestIdx = -1;
-    // Un palier gagne mais pas encore joue n'existe pas a l'ecran : la case reste sur celui d'avant.
-    const paliersVus = sel.isMe ? tiersSorted.findIndex(t => _troAttend(t.name)) : -1;
-    for(let i = 0; i < (paliersVus < 0 ? tiersSorted.length : paliersVus); i++){
+    for(let i = 0; i < tiersSorted.length; i++){
       if(tiersSorted[i].test(s)){ highestIdx = i; if(i === tiersSorted.length - 1) unlocked++; else unlocked++; }
     }
     // Prochaine cible : le tier juste au-dessus du plus haut atteint (ou Bronze si rien).
@@ -6391,7 +6386,7 @@ function renderTrophies(data){
   // -------------------------------------------------------------------------
   // Fonction de rendu d'un one-shot en carte (utilisee 2 fois : exotiques + speciaux).
   const renderOneShot = t => {
-    const ok = t.test(s) && !(sel.isMe && _troAttend(t.name)); if(ok) unlocked++;
+    const ok = t.test(s); if(ok) unlocked++;
     const p = t.prog ? t.prog(s) : null;
     const detail = t.list ? t.list(s) : null;
     const clic = detail && detail.length && (ok || t.alwaysList);
@@ -6433,7 +6428,7 @@ function renderTrophies(data){
   // pour rester coherent visuellement avec le showcase. Cliquables comme les autres trophees :
   // ouvre un modal type famille avec 1 tier + liste Monde/France des especes.
   const renderExotic = t => {
-    const ok = t.test(s) && !(sel.isMe && _troAttend(t.name)); if(ok) unlocked++;
+    const ok = t.test(s); if(ok) unlocked++;
     // Extrait le chemin PNG de l'icone HTML (ICONS.toucan = '<img src="assets/icons/toucan.png" ...>').
     const srcMatch = /src="([^"]+)"/.exec(t.icon || '');
     const imgSrc = srcMatch ? srcMatch[1] : 'assets/icons/aigle.png';
@@ -8147,10 +8142,10 @@ const SINGLE_HOLDER_TROPHIES = new Set(['Mike Horn']);
 // les changements. Les evenements eux-memes sont dans Firestore (collection trophyEvents), donc
 // partages entre appareils.
 // Les trophees renommes : ancien nom -> nom actuel. Le navigateur retient par leur NOM les trophees
-// gagnes (mb-comp-state, mb-trophees-<uid>) : sans cette table, un trophee renomme passerait pour
-// neuf, chaque detenteur aurait un « a debloque » dans le Fil et sa scene a redecouvrir (09/11).
+// gagnes (mb-comp-state) : sans cette table, un trophee renomme passerait pour neuf, et chaque
+// detenteur aurait un « a debloque » dans le Fil (09/11).
 // (La vitrine, elle, compte un trophee qu'elle ne connait pas comme deja vu : rien a faire pour vt-vu.)
-// Une declaration de fonction : elle existe avant que le demarrage n'appelle _troEtat.
+// Une declaration de fonction : elle existe avant que le demarrage ne relise mb-comp-state.
 function _troNomActuel(nom){
   return ({ 'Pingouin, manchot & cousins': 'Happy Feet', 'Oiseau pélagique': 'Vendée Globe', 'Grand ratite': 'La Tête dans le sable',
     'Pic noir': 'Pic noir pic noir pic noir', 'Jaseur': 'Jazz Club', 'Pie-grièche': 'Le Boucher', 'Perroquet exotique': 'Jacquot',
@@ -8284,7 +8279,6 @@ function _detectTrophyEventsCore(){
     }
   }
   _saveCompState({ unlocked:currUnlocked, holders:currHolders, topRank:currTopRank, version:TROPHEES_VERSION });
-  _troMajAttente(currUnlocked[myUid]);
   // Ecriture Firestore (ID deterministe). AVANT : setDoc ecrasait le champ 'at' -> chaque
   // appareil qui detectait l'event (a cause d'un localStorage frais / vide) mettait a jour
   // le timestamp -> l'event remontait en tete du feed comme "nouveau". Bug visible : trophies
@@ -14219,7 +14213,7 @@ function updateTabDots(){
   const moi = realPeople.find(p => p.id === myUid);
   const especes = [..._decouvertes()].filter(sci => !moi?._active || _mineHasStrict(moi._active, sci)).length;
   // + les trophees de la vitrine qui attendent d'etre debloques (essai local du 08/11)
-  [['pokedex', especes], ['trophies', _troEtat().attente.length + _vitrineNbAttente()]].forEach(([v, n]) => {
+  [['pokedex', especes], ['trophies', _vitrineNbAttente()]].forEach(([v, n]) => {
     const tab = document.querySelector('.tab[data-view="' + v + '"]');
     if(tab) _setBadge(tab, 'tab-count tab-count-or', n, false);
   });
@@ -22062,7 +22056,6 @@ function closeSpeciesModal(){
     if(f && !f.isConnected && f.dataset?.sci) f = document.querySelector('.pkdx-card[data-sci="' + CSS.escape(f.dataset.sci) + '"]');
     if(f?.isConnected && f !== document.body && f.getClientRects().length && !_guide && !document.querySelector('dialog[open]')) f.focus({ preventScroll:true });
   }
-  _troReprend();
   // Restore scroll de la page en arriere-plan.
   document.body.classList.remove('species-modal-open');
   // Pause + purge tous les audios du registre (evite les accumulations entre fiches).
@@ -22379,7 +22372,6 @@ $('#tmodalBody').addEventListener('click', e => {
 });
 // Helper : ferme le modal ET debloque le scroll de fond.
 function _closeTrophyModal(){
-  setTimeout(_troReprend);
   $('#trophyModal').classList.remove('open');
   document.body.classList.remove('trophy-modal-open');
 }
@@ -25110,193 +25102,6 @@ $('#decouvrirVoir')?.addEventListener('click', () => {
   // La grille se dessine juste apres le changement d'onglet.
   setTimeout(() => _pkdxQuandRempli().then(() => _centrerCase(document.querySelector('#pkdxGrid .pkdx-card.a-decouvrir'))), 300);
 });
-// ---- Trophees a decouvrir ----
-// Gagne, un trophee attend : sa case reste sur le palier d'avant, et sa scene se joue d'elle-meme
-// en arrivant sur la page, l'une apres l'autre s'il y en a plusieurs (Mathis, 2026-10-30 : une
-// silhouette a toucher montrait deja ce qu'on avait debloque). Garde dans le navigateur, par compte. La premiere fois, tout ce qui est deja gagne
-// compte comme vu : sinon chacun se retrouverait avec des dizaines de trophees en attente, et un
-// premier depot aussi. Ni votes ni trophee a detenteur unique : ils vont et viennent.
-// Temps sur la nouvelle coupe avant la carte, dans styles.css : --tro-carte (6,4 s). A 4,5 s, la
-// carte arrivait trop vite (Mathis, 2026-10-30).
-var _troMemo = null;   // var : lue par updateTabDots, qui peut tourner avant cette ligne au demarrage
-function _troEtat(){
-  if(!myUid) return { vus:null, attente:[] };
-  if(_troMemo) return _troMemo;
-  _troMemo = { vus:null, attente:[] };
-  try{
-    const v = JSON.parse(localStorage.getItem('mb-trophees-' + myUid) || 'null');
-    if(v && Array.isArray(v.vus) && Array.isArray(v.attente)){ v.vus = v.vus.map(_troNomActuel); v.attente = v.attente.map(_troNomActuel); _troMemo = v; }
-  }catch(_){}
-  return _troMemo;
-}
-function _troAttend(nom){ return _troEtat().attente.includes(nom); }
-function _troSauve(){
-  try{ localStorage.setItem('mb-trophees-' + myUid, JSON.stringify(_troEtat())); }catch(_){}
-  updateTabDots();
-}
-const _troPalier = t => TROPHY_TIERS.findIndex(x => x.key === t.tier);
-function _troMajAttente(possedes){
-  const moi = realPeople.find(p => p.id === myUid);
-  if(!possedes || !moi?.species?.size) return;
-  const etat = _troEtat();
-  const noms = possedes.filter(nom => {
-    const t = TROPHIES.find(x => x.name === nom);
-    return t && t.special !== 'vote' && !SINGLE_HOLDER_TROPHIES.has(nom) && !RANK_TROPHIES.includes(nom);
-  });
-  if(!etat.vus){ etat.vus = noms; _troSauve(); return; }
-  const vus = new Set(etat.vus), neufs = noms.filter(n => !vus.has(n));
-  const avant = etat.attente.join(), vusAvant = etat.vus.length;
-  etat.vus.push(...neufs);
-  // Trophee perdu entre-temps : il n'attend plus. Plusieurs paliers d'un coup : seul le plus haut.
-  const garde = new Map();
-  for(const nom of [...etat.attente.filter(n => noms.includes(n)), ...neufs]){
-    const t = TROPHIES.find(x => x.name === nom), cle = t.tier && t.family ? t.family : nom, deja = garde.get(cle);
-    if(!deja || _troPalier(t) > _troPalier(TROPHIES.find(x => x.name === deja))) garde.set(cle, nom);
-  }
-  etat.attente = [...garde.values()];
-  // Rien de neuf : ne rien faire. _troSauve repasse par updateTabDots, qui relance la detection :
-  // sauver a chaque fois la faisait tourner sans fin, toutes les 2 s, sur tous les membres.
-  if(etat.attente.join() === avant && etat.vus.length === vusAvant){
-    if(!_troLanceUneFois) _troLance();
-    return;
-  }
-  _troSauve();
-  if(etat.attente.join() !== avant && _isViewVisible('viewTrophies')) renderTrophies(trophyData);
-  // Deja sur la page : un nouveau trophee se joue, ou celui trouve au demarrage. Mais pas ce
-  // qu'on vient d'interrompre avec Echap, qui attendra le prochain passage sur l'onglet.
-  if(etat.attente.join() !== avant || !_troLanceUneFois) _troLance();
-}
-let _troLanceUneFois = false, _troReporte = false;
-function _troLance(){
-  if(!_isViewVisible('viewTrophies') || !_troEtat().attente.length) return;
-  _troLanceUneFois = true;
-  // Une autre fenetre est ouverte (scene d'une espece, fiche, guide...) : rien par-dessus, on
-  // reprend a sa fermeture. Sans cette reprise, un trophee tombe pendant la scene de l'espece
-  // qui l'a debloque restait en attente sans se jouer (Mathis, 2026-10-30).
-  if(document.querySelector('dialog[open]') || !$('#speciesModal')?.hidden || document.body.classList.contains('trophy-modal-open')){ _troReporte = true; return; }
-  _troReporte = false;
-  _troFile = [..._troEtat().attente];
-  _troTotal = _troFile.length;
-  _troJoue(_troFile.shift());
-}
-function _troReprend(){ if(_troReporte) _troLance(); }
-// « close » ne remonte pas : on l'ecoute a la descente, pour toutes les fenetres. La scene d'un
-// trophee en est exclue : l'interrompre avec Echap garde le reste pour le prochain passage.
-document.addEventListener('close', e => { if(e.target?.id !== 'troDialog') setTimeout(_troReprend); }, true);
-// Le bas de l'image est le socle, et le vide autour n'est pas le meme d'une image a l'autre : on
-// le mesure sur une copie 8 fois plus petite (6 images en 1264 px prenaient 3 s).
-const _troCadres = new Map();
-async function _troCadre(url){
-  if(_troCadres.has(url)) return _troCadres.get(url);
-  let css = 'background-image:url(' + url + ');background-size:contain;background-position:center;';
-  try{
-    const im = new Image(); im.src = url; await im.decode();
-    const W = 158, H = 158, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d', { willReadFrequently:true }); x.drawImage(im, 0, 0, W, H);
-    const d = x.getImageData(0, 0, W, H).data; let g = W, dr = 0, h = H, b = 0;
-    for(let j = 0; j < H; j++) for(let i = 0; i < W; i++) if(d[(j * W + i) * 4 + 3] > 20){ g = Math.min(g, i); dr = Math.max(dr, i); h = Math.min(h, j); b = Math.max(b, j); }
-    const s = W / (Math.max(dr - g, b - h, 1) / .9);
-    const pos = (m, t) => s > 1.001 ? ((m / t * s - .5) / (s - 1) * 100).toFixed(1) + '%' : '50%';
-    css = 'background-image:url(' + url + ');background-size:' + (s * 100).toFixed(1) + '%;background-position:' + pos((g + dr) / 2, W) + ' ' + pos((h + b) / 2, H) + ';';
-  }catch(_){}
-  _troCadres.set(url, css);
-  return css;
-}
-function _troInfos(t){
-  const moi = realPeople.find(p => p.id === myUid), s = statsFor(moi, trophyData.N || realPeople.length);
-  const icone = () => (/src="([^"]+)"/.exec(t.icon || '') || [])[1] || 'assets/icons/aigle.png';
-  if(!(t.tier && t.family)){
-    return { nom:t.name, sous:'Trophée unique', phrase:t.desc, couleur:'#e6c235', couleurAvant:'#e6c235', neuf:icone(), ancien:icone(), ombre:true, unique:true };
-  }
-  const paliers = TROPHIES.filter(x => x.tier && x.family === t.family).sort((a, b) => _troPalier(a) - _troPalier(b));
-  const i = paliers.indexOf(t), prec = paliers[i - 1], suiv = paliers[i + 1];
-  const meta = x => TROPHY_TIERS.find(y => y.key === x.tier), img = x => x.tierImg || meta(x).img;
-  return { nom:t.name, sous:t.familyBaseName + ' · Palier ' + meta(t).label, famille:t.familyBaseName,
-    phrase:t.desc + (suiv ? '. Prochain palier : ' + meta(suiv).label + ' à ' + suiv.prog(s)[1] + '.' : '. Toutes les coupes sont débloquées.'),
-    couleur:meta(t).color, couleurAvant:meta(prec || t).color, neuf:img(t), ancien:img(prec || t), ombre:!prec,
-    // Le compteur part du seuil du palier d'avant : c'est le chemin parcouru, quel que soit le
-    // nombre d'especes vues depuis.
-    de:prec ? prec.prog(s)[1] : 0, a:t.prog(s)[1] };
-}
-let _troFile = [], _troTotal = 0, _troCompteur = null;
-async function _troJoue(nom){
-  const t = TROPHIES.find(x => x.name === nom); if(!t) return;
-  const f = _troInfos(t), [cn, ca] = await Promise.all([_troCadre(f.neuf), _troCadre(f.ancien)]);
-  let dlg = document.getElementById('troDialog');
-  if(!dlg){
-    dlg = document.createElement('dialog');
-    dlg.id = 'troDialog'; dlg.className = 'tro-dlg'; dlg.setAttribute('aria-label', 'Nouveau trophée');
-    document.body.appendChild(dlg);
-    dlg.addEventListener('click', e => {
-      if(e.target.closest('[data-tro-suite]')){ _troSuite(); return; }
-      const sc = dlg.querySelector('.tro-sc');
-      if(!sc.classList.contains('tro-sc-posee')) _troSaute(sc);
-      else if(!e.target.closest('.tro-sc-carte') && !_troFile.length) dlg.close();
-    });
-    dlg.addEventListener('cancel', e => {
-      const sc = dlg.querySelector('.tro-sc');
-      if(!sc.classList.contains('tro-sc-posee')){ e.preventDefault(); _troSaute(sc); }
-    });
-    dlg.addEventListener('animationend', e => {
-      if(e.animationName === 'tro-sc-pose') _troPosee(dlg.querySelector('.tro-sc'));
-    });
-    dlg.addEventListener('close', () => {
-      clearInterval(_troCompteur); _troFile = [];
-      if(_isViewVisible('viewTrophies')) renderTrophies(trophyData);
-    });
-  }
-  clearInterval(_troCompteur);
-  _troEtat().attente = _troEtat().attente.filter(n => n !== nom);
-  _troSauve();
-  const rang = _troTotal - _troFile.length;
-  const suite = _troFile.length ? 'Suivant (' + rang + '/' + _troTotal + ')' : 'Continuer';
-  // La page derriere rattrape son retard, une fois le noir installe.
-  setTimeout(() => { if(_isViewVisible('viewTrophies')) renderTrophies(trophyData); }, 400);
-  let etincelles = '';
-  for(let i = 0; i < 26; i++) etincelles += '<i style="--a:' + Math.round(i * 360 / 26) + 'deg;--d:' + Math.round(150 + Math.random() * 170) + 'px;--t:' + (Math.random() * .25).toFixed(2) + 's"></i>';
-  dlg.innerHTML = '<div class="tro-sc' + (f.unique ? ' tro-sc-court' : '') + '" tabindex="-1" style="--c:' + f.couleur + ';--c-av:' + f.couleurAvant + '">'
-    + '<div class="tro-sc-page"></div><div class="tro-sc-noir"></div><div class="tro-sc-rayons"></div>'
-    + '<p class="tro-sc-titre">' + (f.unique ? 'Nouveau trophée' : 'Palier atteint') + '</p>'
-    + '<div class="tro-sc-coupe tro-sc-ancien' + (f.ombre ? ' ombre' : '') + '" style="' + ca + '"></div>'
-    + '<div class="tro-sc-etincelles">' + etincelles + '</div>'
-    + '<div class="tro-sc-coupe tro-sc-neuf" style="' + cn + '"></div>'
-    + (f.unique ? '' : '<div class="tro-sc-jauge"><div class="tro-sc-jauge-txt"><span>' + esc(f.famille) + '</span><span><span class="tro-n">' + f.de + '</span> / ' + f.a + '</span></div>'
-      + '<div class="tro-sc-jauge-fond"><div class="tro-sc-jauge-plein" style="--de:' + Math.round(f.de / f.a * 100) + '%"></div></div></div>')
-    + '<div class="tro-sc-flash"></div>'
-    + '<div class="tro-sc-carte"><div class="tro-sc-carte-rayons"></div><div class="tro-sc-carte-coupe" style="' + cn + '"></div>'
-    + '<div class="tro-sc-txt"><small>Nouveau trophée</small><b>' + esc(f.nom) + '</b><span class="tro-sc-sous">' + esc(f.sous) + '</span>'
-    + '<span class="tro-sc-phrase">' + esc(f.phrase) + '</span><button type="button" class="btn" data-tro-suite>' + suite + '</button></div>'
-    + '<div class="tro-sc-reflet"></div></div></div>';
-  if(!dlg.open) dlg.showModal();
-  const sc = dlg.querySelector('.tro-sc');
-  sc.focus();
-  annonce('Nouveau trophée : ' + f.nom + '.');
-  if(!f.unique){
-    // Le chiffre monte pendant que la jauge se remplit (de 0,6 a 2 s).
-    const n = sc.querySelector('.tro-n'), pas = Math.max(1, Math.ceil((f.a - f.de) / 14)), debut = Date.now();
-    let v = f.de;
-    _troCompteur = setInterval(() => {
-      if(Date.now() - debut < 600) return;
-      v = Math.min(f.a, v + pas); n.textContent = v;
-      if(v >= f.a) clearInterval(_troCompteur);
-    }, 1400 / Math.max(1, Math.ceil((f.a - f.de) / pas)));
-  }
-}
-function _troPosee(sc){
-  sc.classList.add('tro-sc-posee');
-  sc.querySelector('[data-tro-suite]')?.focus();
-}
-// Passer : un clic, Entree ou Echap, et seule la carte reste.
-function _troSaute(sc){
-  clearInterval(_troCompteur);
-  sc.classList.add('tro-sc-fini');
-  _troPosee(sc);
-}
-function _troSuite(){
-  const prochain = _troFile.shift();
-  if(prochain) _troJoue(prochain);
-  else document.getElementById('troDialog')?.close();
-}
 // Cases du Birdydex et cartes de trophees : des div cliquables (role="button") que le clavier
 // ouvre comme un bouton, par Entree ou Espace. Avant l'audit du 2026-11-03, on ne les atteignait
 // qu'a la souris : l'ecran central du site etait ferme au clavier.
