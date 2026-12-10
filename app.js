@@ -1734,7 +1734,9 @@ function _openCountryPicker(currentCode, opts = {}){
       searchEl.value = '';
       render();
     });
-    document.body.appendChild(backdrop);
+    // opts.parent : une fenetre <dialog> ouverte. Hors d'elle la page est inerte, et le selecteur pose
+    // sur body ne recevait aucun clic (fenetres d'ajout, 2026-12-10).
+    (opts.parent || document.body).appendChild(backdrop);
     lancerMaj();
     setTimeout(() => searchEl.focus(), 50);
   });
@@ -15091,6 +15093,7 @@ $('#mlBoxAjout')?.addEventListener('click', () => {
 $('#ajoutDialog')?.addEventListener('close', () => _closePickMap());
 // Echap dans la carte du lieu ferme la carte seule, pas toute la fenetre d'ajout.
 $('#ajoutDialog')?.addEventListener('cancel', e => {
+  if(e.currentTarget.dataset.selecteurPays){ e.preventDefault(); return; }   // Echap ferme le selecteur de pays seul
   if($('#pickMapModal')?.style.display === 'flex'){ e.preventDefault(); _closePickMap(); }
 });
 // Les trois fenetres : ✕ (et « Enregistrer ») portent data-ferme ; un clic sur le fond aussi.
@@ -15627,25 +15630,30 @@ $('#manualSearch')?.addEventListener('input', e=>{
 $('#manualSearch')?.addEventListener('focus', e=>{ if(e.target.value) renderManualSuggestions(manualSearch(e.target.value)); });
 document.addEventListener('click', e=>{ if(!e.target.closest('.manual-search') && !e.target.closest('#manualSuggest')) $('#manualSuggest')?.classList.remove('open'); });
 $('#manualSuggest')?.addEventListener('click', e=>{ const it=e.target.closest('.manual-suggest-item'); if(it) manualPick(it.dataset.sci); });
-// pays : "à l'étranger" -> affiche un vrai sélecteur de pays
-$('#manualCountry')?.addEventListener('change', e=>{
-  const wrap=$('#manualCountryPickWrap'), sel=$('#manualCountryPick');
-  if(e.target.value==='OTHER'){
-    if(sel.options.length<=1){
-      const codes=Object.keys(COUNTRY_NAMES).filter(c=>c!=='FR').sort((a,b)=>COUNTRY_NAMES[a].localeCompare(COUNTRY_NAMES[b],'fr'));
-      sel.innerHTML = '<option value="">- Choisir un pays -</option>' + codes.map(c=>`<option value="${c}">${esc(COUNTRY_NAMES[c])}</option>`).join('');
-    }
-    wrap.style.display='';
-  } else { wrap.style.display='none'; sel.value=''; }
-});
+// Le pays de l'observation : le selecteur de pays du site, celui de la fiche et du Birdydex, a la place
+// de « France / A l'etranger » puis d'une seconde liste (Mathis, 2026-12-10). Une seule espece choisie :
+// chaque pays donne sa rarete et les pays se classent du plus au moins frequent, comme dans la fiche.
+// Il s'ouvre DANS la fenetre : hors d'elle la page est inerte. Echap le ferme seul, pas la fenetre.
+async function _choisirPaysDansFenetre(dlg, btn, sci){
+  dlg.dataset.selecteurPays = '1';
+  const cc = await _openCountryPicker(btn.dataset.cc || 'FR', { parent: dlg, sci: sci || undefined,
+    titre: sci ? 'Où l’as-tu vu ? ' + (FR_NAMES[sci] || sci) : 'Pays de l’observation' });
+  // Le keydown d'Echap ferme le selecteur avant que la fenetre recoive son « cancel » : le drapeau
+  // tient jusqu'a la tache suivante.
+  setTimeout(() => { delete dlg.dataset.selecteurPays; }, 0);
+  if(cc) _syncCountryButton(btn, cc);
+  btn.focus();
+  return cc;
+}
+$('#manualPaysBtn')?.addEventListener('click', e => _choisirPaysDansFenetre($('#ajoutDialog'), e.currentTarget, manualPickedSci));
+_syncCountryButton($('#manualPaysBtn'), 'FR');
 // Remet le formulaire a vide : apres un ajout, et avant de le pre-remplir depuis une fiche,
 // pour qu'un lieu ou une date choisis la fois d'avant ne partent pas avec une autre espece.
 function _ajoutRaz(){
   manualPickedSci=null; $('#manualSearch').value=''; $('#manualPicked').style.display='none';
   $('#manualSuggest')?.classList.remove('open');
   $('#manualAddBtn').disabled = true;
-  $('#manualDate').value=''; $('#manualCountry').value='FR'; $('#manualCountryPickWrap').style.display='none';
-  $('#manualCountryPick').value='';
+  $('#manualDate').value=''; _syncCountryButton($('#manualPaysBtn'), 'FR');
   $('#manualPlaceStatus').textContent=''; _manualPickedLat=_manualPickedLon=null; _manualPickedName='';
 }
 // L'espece dont la fiche a ouvert la fenetre d'ajout, null quand elle vient de Ma liste.
@@ -15658,13 +15666,7 @@ function _ajoutOuvrePour(sci){
   $('#manualMsg').textContent = ''; $('#manualMsg').className = 'manual-msg';
   manualPick(sci);
   const cc = _speciesCountry || _globalCountry || 'FR';
-  const selPays = $('#manualCountry');
-  if(cc !== 'FR'){
-    selPays.value = 'OTHER';
-    selPays.dispatchEvent(new Event('change'));   // remplit la liste des pays
-    const pick = $('#manualCountryPick');
-    if([...pick.options].some(o => o.value === cc)) pick.value = cc;
-  }
+  _syncCountryButton($('#manualPaysBtn'), COUNTRIES_REG[cc] ? cc : 'FR');
   _ajoutDepuisFiche = sci;
   $('#ajoutDialog').showModal();
   // Pas le champ de recherche : le focus y rouvrirait la liste de suggestions par-dessus
@@ -15681,9 +15683,7 @@ $('#manualAddBtn')?.addEventListener('click', async ()=>{
   const key = manualPickedSci; // sci déjà en lowercase
   if(me.species.has(key)){ msg.className='manual-msg err'; msg.textContent='Cette espèce est déjà dans ta liste.'; return; }
   // pays
-  const co = $('#manualCountry').value;
-  let country = 'FR';
-  if(co==='OTHER'){ const pick=$('#manualCountryPick').value; if(!pick){ msg.className='manual-msg err'; msg.textContent='Choisis un pays.'; return; } country=pick; }
+  const country = $('#manualPaysBtn').dataset.cc || 'FR';
   const date = $('#manualDate').value || '';   // YYYY-MM-DD
   const sciProper = MANUAL_INDEX.find(x=>x.sci===key).sci.split(' ').map((w,i)=>i===0?w[0].toUpperCase()+w.slice(1):w).join(' ');
   // Lieu + coords : viennent du picker cartographique (modal Leaflet)
@@ -15917,14 +15917,9 @@ function _anneeOuvreSortie(an, oiseaux, depuisFiche){
   const date = $('#anneeDate');
   date.min = min; date.max = auj >= min && auj <= max ? auj : max;
   date.value = auj < min ? min : auj > max ? max : auj;
-  const pays = $('#anneePays');
-  if(pays.options.length <= 1){
-    const codes = Object.keys(COUNTRY_NAMES).filter(c => c !== 'FR').sort((a, b) => COUNTRY_NAMES[a].localeCompare(COUNTRY_NAMES[b], 'fr'));
-    pays.innerHTML = '<option value="FR">France</option>' + codes.map(c => `<option value="${c}">${esc(COUNTRY_NAMES[c])}</option>`).join('');
-  }
   let dernierPays = 'FR', dernierLieu = '';
   try{ dernierPays = localStorage.getItem('mb-annee-pays') || 'FR'; dernierLieu = localStorage.getItem('mb-annee-lieu') || ''; }catch(_){}
-  pays.value = [...pays.options].some(o => o.value === dernierPays) ? dernierPays : 'FR';
+  _syncCountryButton($('#anneePaysBtn'), COUNTRIES_REG[dernierPays] ? dernierPays : 'FR');
   // Depuis la fiche, un seul oiseau : le dernier lieu est propose d'office (maquette 4-C).
   $('#anneeLieu').value = depuisFiche ? dernierLieu : '';
   $('#anneeLieux').innerHTML = _anneeLieuxRecents(me).map(l => `<button type="button" class="annee-puce" data-lieu="${esc(l)}">${esc(l)}</button>`).join('');
@@ -15973,6 +15968,12 @@ function _anneePrend(sci){
   $('#anneeSearch').focus();
 }
 $('#anneeSearch')?.addEventListener('input', _anneeSuggestions);
+// Un seul oiseau dans la sortie : les pays avec sa rarete. Plusieurs : la liste entiere, par nom (Mathis).
+$('#anneePaysBtn')?.addEventListener('click', e => {
+  const o = _anneeSortie ? _anneeSortie.oiseaux : [];
+  _choisirPaysDansFenetre($('#anneeDialog'), e.currentTarget, o.length === 1 ? o[0] : null);
+});
+$('#anneeDialog')?.addEventListener('cancel', e => { if(e.currentTarget.dataset.selecteurPays) e.preventDefault(); });
 $('#anneeSearch')?.addEventListener('keydown', e => {
   if(e.key !== 'Enter') return;
   e.preventDefault();
@@ -15998,7 +15999,7 @@ $('#anneeEnregistrer')?.addEventListener('click', async () => {
   if(!myUid || !me){ msg.textContent = 'Charge d’abord ta liste principale.'; return; }
   const date = $('#anneeDate').value;
   if(!date || !date.startsWith(s.an + '-')){ msg.textContent = 'Choisis une date en ' + s.an + '.'; return; }
-  const lieu = $('#anneeLieu').value.trim().slice(0, 80), co = $('#anneePays').value || 'FR';
+  const lieu = $('#anneeLieu').value.trim().slice(0, 80), co = $('#anneePaysBtn').dataset.cc || 'FR';
   const deja = _listeAnnee(me, s.an);
   const nouvelles = s.oiseaux.filter(k => !deja.has(k)).map(k => {
     const e = { k, d: date, co }; if(lieu) e.l = lieu; return e;

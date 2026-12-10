@@ -5066,6 +5066,6 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
 @keyframes oq-apparait { from { opacity:0; } to { opacity:1; } }
 /* Liste de l annee au doigt : 52 px ecrits font 44 a l ecran (2026-12-10). */
 @media (pointer: coarse){
-  .annee-seg button, .annee-puce, .annee-choix-ligne { min-height:52px; }
+  .annee-seg button, .annee-puce, .annee-choix-ligne, .cp-btn.pays-obs { min-height:52px; }
   .mylist-loc .annee-retirer, .annee-oiseau button { min-width:52px; min-height:52px; }
 }
