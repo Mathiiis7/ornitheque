@@ -15191,6 +15191,10 @@ function guideOuvre(apresDepot){
   _guide = { etapes, i:0, apresDepot:!!apresDepot, focusAvant:document.activeElement,
     vueAvant:document.querySelector('.tab.on')?.dataset.view || 'load' };
   $('#guide').hidden = false;
+  // La question de la liste de l'annee cede la place au guide, et se repose a sa fermeture : la
+  // demo ouvre son guide une fois la page prete, et les deux s'empilaient (2026-12-10).
+  const choixAnnee = $('#anneeChoixDialog');
+  if(choixAnnee?.open){ choixAnnee.close(); _anneeDemandee = false; }
   _guideMontre();
 }
 function guideFerme(){
@@ -15207,6 +15211,8 @@ function guideFerme(){
   (f && f !== document.body && f.isConnected && f.getClientRects().length ? f : $('#hamburgerBtn'))?.focus();
   // Revenu sur la Carte : le choix de la couche, s'il n'a pas encore été proposé (le guide le retient).
   _ctProposeChoix();
+  // Revenu sur Ma liste ou le Birdydex : la question de l'annee, si le guide l'a fait attendre.
+  _anneeProposeChoix();
 }
 function _guideMontre(){
   const g = _guide, e = g.etapes[g.i], n = g.etapes.length;
