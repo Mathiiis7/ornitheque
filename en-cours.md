@@ -1,4 +1,24 @@
-# Où on en est (2026-11-30)
+# Où on en est (2026-12-10)
+
+## Liste de l'année : codée (v1123, 10/12)
+- Maquettes : `notes-privees/maquettes-annee/index.html`. Choix de Mathis : 1-C (question à chaque visite sur Ma liste
+  et le Birdydex), 2-B (Birdydex année : ses oiseaux seulement, revus en couleur, les autres photo en gris, « nouveau »),
+  3-A (Ma liste année, même tableau), 4-B (sortie : date, pays, lieu une fois, puis les oiseaux) + bouton « ＋ Vu en 2027 »
+  dans la fiche espèce (donc aussi depuis le Birdydex), 5-B (bouton « 2027 » au Classement, « N nouveaux »).
+- Règles de comptage (choix de Mathis) : un jamais-vu noté dans l'année entre AUSSI dans la vie (ajout manuel, m:1) ;
+  un oiseau dont la première date de vie (CSV) tombe dans l'année compte tout seul. « Nouveau » = date de vie dans l'année.
+- Code : bloc « Liste de l'annee » dans app.js (avant `const VIEWS`), champ `annees` de la fiche membre
+  (`{ "2027": [{k,d,l,co}] }`), une écriture par sortie, aucun abonnement de plus. Les années passées restent dans la
+  question et au Classement. ✕ dans Ma liste pour retirer une ligne notée à la main (décidé par moi : pas de retour
+  arrière sinon) ; l'oiseau entré dans la vie y reste.
+- **Dormant jusqu'au 1er janvier 2027** (ANNEE_DEBUT). Pour essayer avant : `localStorage.setItem('mb-annee-essai','2027')`.
+- **Règles Firestore à recoller par Mathis AVANT le 1er janvier** (`outils/config/firestore.rules`, champ `annees`) :
+  sinon toute saisie est refusée.
+- Essayé dans la démo (ordi, téléphone, sombre) : question, saisie, nouveau, Birdydex gris, Ma liste, classement.
+  Dans la démo, la question et la fenêtre d'accueil s'empilent au chargement (démo seulement, et dormant jusqu'en 2027).
+- « Retirer ma liste » efface la fiche membre, donc aussi les listes des années.
+
+# Avant (2026-11-30)
 
 ## Ancienne fenêtre « Nouveau trophée » retirée : v1122 (30/11)
 - Elle datait d'avant la vitrine (30/10) et surveillait toute l'ancienne liste TROPHIES, trophées masqués compris :

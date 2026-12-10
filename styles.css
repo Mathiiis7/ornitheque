@@ -3815,6 +3815,49 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .mylist-loc { min-width:0; color:var(--ink-2); font-size:14px; overflow-wrap:anywhere; }
   .mylist-loc img { vertical-align:-2px; margin-right:6px; }
   .mylist-empty { padding:16px 14px; font-size:14px; color:var(--ink-3); }
+
+  /* ---- Liste de l'annee (2026-12-10, maquettes notes-privees/maquettes-annee/) ---- */
+  .annee-seg { flex:none; }
+  .annee-seg button { padding:7px 14px; cursor:pointer; }
+  .annee-ajout { flex:none; margin-right:auto; }
+  .pkdx-tete-droite { display:flex; align-items:center; gap:14px; flex-wrap:wrap; justify-content:flex-end; }
+  /* Vue mais pas encore revue cette annee : sa photo, passee en gris. Les jamais-vus ne sont pas
+     dans cette grille : ce gris-la ne se confond avec rien. */
+  .pkdx-card.pkdx-avant { background:var(--surface-2); }
+  .pkdx-card.pkdx-avant .pkdx-img img { filter:grayscale(1); opacity:.55; }
+  .pkdx-card.pkdx-avant .pkdx-name { color:var(--ink-2); }
+  .pkdx-card.pkdx-avant .pkdx-tier,
+  .pkdx-card.pkdx-avant .pkdx-exo { opacity:.5; filter:grayscale(.5); }
+  .pkdx-nouveau, .annee-nouveau { display:inline-block; font:700 12px/1 var(--sans); text-transform:uppercase; letter-spacing:.4px;
+    color:var(--sur-accent); background:var(--accent); border-radius:6px; padding:3px 6px; }
+  .pkdx-nouveau { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); z-index:2; }
+  .annee-nouveau { vertical-align:2px; margin-left:4px; }
+  .mylist-loc .annee-retirer { margin-left:8px; border:none; background:transparent; color:var(--ink-3); cursor:pointer;
+    font-size:14px; padding:2px 6px; border-radius:6px; }
+  .mylist-loc .annee-retirer:hover { background:var(--surface-2); color:var(--ink); }
+  .annee-choix-liste { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+  .annee-choix-ligne { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%;
+    padding:14px 16px; border:1px solid var(--line-2); border-radius:12px; background:var(--surface);
+    font:600 17px/1.2 var(--sans); color:var(--ink); cursor:pointer; text-align:left; }
+  .annee-choix-ligne b { font:700 22px/1 var(--titre); color:var(--accent-ink); }
+  .annee-choix-ligne:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+  .annee-choix-passees { margin:8px 0 0; font-size:14px; color:var(--ink-3); }
+  .annee-form { display:flex; flex-direction:column; gap:12px; margin-top:14px; }
+  .annee-ligne { display:flex; gap:12px; flex-wrap:wrap; }
+  .annee-champ { display:flex; flex-direction:column; gap:4px; font-size:14px; color:var(--ink-2); font-weight:600; }
+  .annee-ligne .annee-champ { flex:1 1 180px; }
+  .annee-champ input, .annee-champ select { font:inherit; font-weight:400; color:var(--ink); padding:9px 11px;
+    border:1px solid var(--line-2); border-radius:9px; background:var(--surface); }
+  .annee-search { position:relative; flex:none; min-width:0; }
+  .annee-search input { width:100%; box-sizing:border-box; }
+  .annee-puces { display:flex; flex-wrap:wrap; gap:6px; }
+  .annee-puces:empty { display:none; }
+  .annee-puce { display:inline-flex; align-items:center; gap:4px; font:inherit; font-size:14px; padding:5px 10px;
+    border:1px solid var(--line-2); border-radius:9px; background:var(--surface); color:var(--ink-2); cursor:pointer; }
+  .annee-oiseau { background:color-mix(in srgb, var(--accent) 10%, var(--surface)); color:var(--ink); cursor:default; font-weight:600; }
+  .annee-oiseau button { border:none; background:transparent; color:var(--ink-3); cursor:pointer; font-size:13px; padding:0 2px; }
+  .annee-actions { display:flex; justify-content:flex-end; gap:10px; }
+  .annee-neufs { display:block; font-size:14px; font-weight:400; color:var(--ink-3); margin:2px 0 0 19px; }
   @media (max-width:560px){
     /* Au telephone, le lieu passe sous le nom : trois colonnes ne tiennent pas en 375 px */
     .mylist-row { grid-template-columns:minmax(0,1fr) auto; row-gap:2px; }
@@ -5021,3 +5064,8 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
 /* La colonne des mois de la carte d'arrivee apparait pendant le mouvement */
 .oq-apparait { animation:oq-apparait .5s ease-out; }
 @keyframes oq-apparait { from { opacity:0; } to { opacity:1; } }
+/* Liste de l annee au doigt : 52 px ecrits font 44 a l ecran (2026-12-10). */
+@media (pointer: coarse){
+  .annee-seg button, .annee-puce, .annee-choix-ligne { min-height:52px; }
+  .mylist-loc .annee-retirer, .annee-oiseau button { min-width:52px; min-height:52px; }
+}

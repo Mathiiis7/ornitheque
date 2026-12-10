@@ -69,7 +69,10 @@ service cloud.firestore {
         && (!('avatar'  in request.resource.data) || isBoundedString(request.resource.data.avatar, 0, 60000))
         && (!('species' in request.resource.data) || request.resource.data.species.size() <= 20000)
         && (!('favHotspots' in request.resource.data) || request.resource.data.favHotspots.size() <= 2000)
-        && (!('regions' in request.resource.data) || request.resource.data.regions.size() <= 200);
+        && (!('regions' in request.resource.data) || request.resource.data.regions.size() <= 200)
+        // Listes de l annee (2026-12-10) : une cle par annee, { "2027": [{k, d, l, co}] }.
+        && (!('annees' in request.resource.data) || (request.resource.data.annees is map
+            && request.resource.data.annees.size() <= 100));
     }
 
     function entreeAutorisee(database, leagueId) {
@@ -132,7 +135,7 @@ service cloud.firestore {
         allow create: if (isSelf(memberId) && entreeAutorisee(database, leagueId)
           && hasOnlyKeys(['name', 'species', 'regions', 'favHotspots', 'goal', 'dream',
                           'rare', 'fav', 'status', 'avatar', 'joinedAt', 'invite',
-                          'updatedAt', 'email'])
+                          'updatedAt', 'email', 'annees'])
           && bornesFicheMembre()) || isAdmin();
         // Mise a jour et retrait : inchanges. C est ce qui protege les membres deja en
         // place, qui n ont aucun code a fournir pour re-importer leur liste.
@@ -147,7 +150,7 @@ service cloud.firestore {
           isSelf(memberId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                'name', 'species', 'regions', 'favHotspots', 'goal', 'dream',
-               'rare', 'fav', 'status', 'avatar', 'updatedAt', 'email'])
+               'rare', 'fav', 'status', 'avatar', 'updatedAt', 'email', 'annees'])
           && bornesFicheMembre()
         );
         allow delete: if isSelf(memberId) || isAdmin();

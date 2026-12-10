@@ -49,11 +49,11 @@
 <!-- Preload le module principal : le browser commence le fetch de app.js des le premier
      scan du <head>, en parallele du parsing HTML, au lieu d'attendre le <script> tout en
      bas (~1000 lignes plus loin). Gain ~200-400ms sur 3G/4G. -->
-<link rel="modulepreload" href="app.js?v=694">
+<link rel="modulepreload" href="app.js?v=695">
 <!-- Preload aussi le CSS principal (deja bloquant mais explicite ici). Il porte le MEME ?v= qu'app.js :
      sans numero, GitHub Pages le laisse 10 min en cache (max-age=600) et un telephone a garde l'ancien CSS
      avec le nouvel app.js - panneau de la Carte invisible (Mathis sur iPhone, 2026-11-07). -->
-<link rel="preload" href="styles.css?v=694" as="style">
+<link rel="preload" href="styles.css?v=695" as="style">
 <!-- Preconnect anticipe l'ouverture TCP+TLS vers les CDN critiques (Leaflet, Firebase, iNat, xeno-canto). -->
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -76,7 +76,7 @@
 <!-- Les grappes de la Carte (choix de Mathis, 2026-10-23) : 34 Ko, après Leaflet dont elles ont besoin.
      Leur petite feuille de style (les animations) est réécrite dans styles.css, sans requête de plus. -->
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="" defer></script>
-<link rel="stylesheet" href="styles.css?v=694">
+<link rel="stylesheet" href="styles.css?v=695">
 
 <!-- Etat d'auth : au chargement, on ne sait pas encore si l'utilisateur est connecte.
      data-auth="pending" par defaut -> affiche un splash neutre (pas l'ecran de connexion).
@@ -520,10 +520,13 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
          a chaque changement d'un membre de la ligue, et effacerait ce qu'on est en train de taper. -->
     <div class="mylist" id="myList" hidden>
       <div class="mylist-head">
-        <h3 class="bloc-titre">Mes espèces <span class="bloc-titre-note" id="myListCount"></span></h3>
+        <h3 class="bloc-titre" id="myListTitre">Mes espèces <span class="bloc-titre-note" id="myListCount"></span></h3>
+        <!-- Liste de l'annee (2026-12-10, maquette 3-A) : « Toute ma vie | 2027 », rempli par _anneeSeg(). -->
+        <div class="seg annee-seg" id="anneeSegListe" role="radiogroup" aria-label="Quelle liste" hidden></div>
+        <button type="button" class="btn annee-ajout" id="anneeAjoutListe" hidden></button>
         <input type="search" id="myListSearch" class="mylist-search" aria-label="Chercher dans ma liste" placeholder="Chercher une espèce, un lieu…" autocomplete="off">
       </div>
-      <p class="mylist-note">Date et lieu de la première observation. Les plus récentes en premier.</p>
+      <p class="mylist-note" id="myListNote">Date et lieu de la première observation. Les plus récentes en premier.</p>
       <div class="mylist-body" id="myListBody"></div>
     </div>
 
@@ -600,6 +603,8 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
         <button data-mode="count" class="on" aria-describedby="triBulle">Nombre d'espèces</button>
         <button data-mode="league" aria-describedby="triBulle">Rareté ligue</button>
         <button data-mode="real" aria-describedby="triBulle">Rareté terrain</button>
+        <!-- Un bouton par annee ouverte (2027 et apres), poses par _anneeBoutonsClassement(). -->
+        <span class="annee-modes" id="anneeModes"></span>
       </div>
       <div class="tri-bulle" id="triBulle" role="tooltip" tabindex="-1" hidden></div>
     </div>
@@ -1115,7 +1120,10 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
     <section class="panel" style="padding:20px; margin-top:22px;">
       <div class="section-head">
         <div><h2 class="page-title">Birdydex</h2></div>
-        <div id="pkdxCounter" class="pkdx-compte">- / -</div>
+        <div class="pkdx-tete-droite">
+          <div class="seg annee-seg" id="anneeSegPkdx" role="radiogroup" aria-label="Quelle liste" hidden></div>
+          <div id="pkdxCounter" class="pkdx-compte">- / -</div>
+        </div>
       </div>
       <!-- Les filtres dans le bloc gris de la Carte, repliés sous « Filtres », les réglages par deux sur
            ordinateur (version B de notes-privees/maquettes/filtres-birdydex/, Mathis 2026-10-29). Même
@@ -1457,6 +1465,8 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
         <!-- Ajouter l'espece a sa liste sans quitter la fiche. Affiche seulement pour une
              espece que la grille du Birdydex montre grisee (meme test, _mineHasStrict). -->
         <button type="button" class="sm-vu" id="smVuBtn" hidden>＋ Ajouter à ma liste</button>
+        <!-- Liste de l'annee : noter l'oiseau comme vu cette annee (Mathis, 2026-12-10). -->
+        <button type="button" class="sm-vu" id="smAnneeBtn" hidden></button>
       </div>
       <!-- Meme remarque qu'a l'ecran de connexion : role="tab" sur chaque bouton, sinon la
            rangee ne s'annonce pas. aria-selected suit la classe .on dans _smSetTab(). -->
@@ -1540,6 +1550,47 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
        Au niveau de la page, et non dans Ma liste, depuis le 2026-10-11 : la fiche espece
        l'ouvre aussi (« Je l'ai vu »), et une fenetre posee dans une vue masquee (display:none)
        s'ouvre invisible tout en rendant le reste de la page inerte. -->
+  <!-- Liste de l'annee (2026-12-10, maquettes notes-privees/maquettes-annee/, choix de Mathis) :
+       1-C, la question posee a chaque visite en arrivant sur Ma liste ou le Birdydex. -->
+  <dialog class="ml-dialog annee-choix" id="anneeChoixDialog" aria-labelledby="anneeChoixTitre">
+    <div class="ml-dialog-in">
+      <div class="ml-dialog-head">
+        <h3 class="bloc-titre" id="anneeChoixTitre">Que veux-tu voir ?</h3>
+        <button type="button" class="ml-dialog-close" data-ferme aria-label="Fermer">✕</button>
+      </div>
+      <div class="annee-choix-liste" id="anneeChoixListe"></div>
+    </div>
+  </dialog>
+  <!-- 4-B : une sortie, plusieurs oiseaux. Date et lieu une fois, puis les oiseaux. -->
+  <dialog class="ml-dialog ml-dialog-large" id="anneeDialog" aria-labelledby="anneeTitre">
+    <div class="ml-dialog-in">
+      <div class="ml-dialog-head">
+        <h3 class="bloc-titre" id="anneeTitre">Ma sortie</h3>
+        <button type="button" class="ml-dialog-close" data-ferme aria-label="Fermer">✕</button>
+      </div>
+      <div class="annee-form">
+        <div class="annee-ligne">
+          <label class="annee-champ"><span>Date</span><input type="date" id="anneeDate"></label>
+          <label class="annee-champ annee-champ-pays"><span>Pays</span><select id="anneePays"></select></label>
+        </div>
+        <label class="annee-champ"><span>Lieu</span><input type="text" id="anneeLieu" maxlength="80" placeholder="Commune ou site, ex. « Lac de Grand-Lieu »" autocomplete="off"></label>
+        <div class="annee-puces" id="anneeLieux"></div>
+        <div class="annee-champ"><span>Oiseaux vus</span>
+          <div class="manual-search annee-search">
+            <input type="text" id="anneeSearch" aria-label="Chercher un oiseau à ajouter à la sortie" placeholder="Tape un nom, ex. « merle noir »" autocomplete="off">
+            <div class="manual-suggest" id="anneeSuggest"></div>
+          </div>
+        </div>
+        <div class="annee-puces annee-oiseaux" id="anneeOiseaux" aria-live="polite"></div>
+        <p class="ml-note" id="anneeNote"></p>
+        <div id="anneeMsg" class="manual-msg" role="status"></div>
+        <div class="annee-actions">
+          <button type="button" class="btn ghost" data-ferme>Annuler</button>
+          <button type="button" class="btn" id="anneeEnregistrer" disabled>Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog class="ml-dialog ml-dialog-large" id="ajoutDialog" aria-labelledby="ajoutTitre">
     <div class="ml-dialog-in">
       <div class="ml-dialog-head">
@@ -1648,4 +1699,4 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
        leurs donnees s'affichent (docs/carte-donnees.md). -->
 </div>
 
-<script type="module" src="app.js?v=694"></script>
+<script type="module" src="app.js?v=695"></script>

@@ -3369,6 +3369,9 @@ function _joueursClasses(){
 }
 function renderBoard(){
   const mode=state.boardMode;
+  _anneeBoutonsClassement();
+  if(state.boardAnnee && _anneesOuvertes().includes(state.boardAnnee)) return _renderBoardAnnee(state.boardAnnee);
+  state.boardAnnee = null;
   const ranked=_joueursClasses();
   document.querySelectorAll('#boardModes button').forEach(b=>b.classList.toggle('on', b.dataset.mode===mode));
   const dash='<span class="muted">-</span>';
@@ -7365,6 +7368,9 @@ function memberToPerson(id, data, si){
   return { id, name:data.name||'Joueur', filename:'', si, species, isMe:id===myUid,
     goal:data.goal||'', fav:data.fav||'', dream:data.dream||'', rare:data.rare||'', status:data.status||'', avatar:data.avatar||'',
     regionsFR: new Set(regions),                  // régions FR-XX visitées (issues du CSV)
+    // Listes de l'annee notees a la main : { "2027": [{k, d, l, co}] }. Champ a part de species,
+    // que le depot d'un CSV reecrit : merge:true le laisse intact (2026-12-10).
+    annees: (data.annees && typeof data.annees === 'object') ? data.annees : {},
 
     joinedAt: data.joinedAt?.seconds || 0,
     updatedAt: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0 };
@@ -7399,7 +7405,9 @@ function rebuild(){
   // mise a jour d'un membre, quel qu'il soit : redessiner les 466 vignettes parce qu'un
   // autre joueur vient de cocher une espece renverrait le lecteur en haut de la grille.
   if(vueCourante === 'pokedex'){
-    const n = realPeople.find(p => p.id === myUid)?.species?.size ?? -1;
+    // La taille de la liste de vie, et la liste de l'annee affichee : un oiseau note dans l'annee
+    // ne change pas la taille, il faut quand meme repasser sa case en couleur.
+    const n = _pkdxCleListe();
     if(n !== _pkdxDerniereTaille){ _pkdxDerniereTaille = n; renderPokedex(); }
   }
 }
@@ -7495,6 +7503,9 @@ function applySnapshot(snap){
   const dropSmall = $('#dropSmall');
   if(dropSmall) dropSmall.textContent = me ? 'ou clique pour le choisir - il remplace ta liste actuelle' : 'ou clique pour le choisir';
   renderMyList(me || null);
+  // Au demarrage, l'onglet restaure s'ouvre avant l'arrivee de la liste : la question de l'annee
+  // attendait la fiche, elle peut se poser maintenant.
+  if(me) _anneeProposeChoix();
   if(typeof _lockMyNameIfSet==='function') _lockMyNameIfSet();
   if(typeof _refreshChatWriteAccess==='function') _refreshChatWriteAccess();
   rebuild();
@@ -14615,8 +14626,10 @@ document.addEventListener('click', e => {
   if(im){ _setModalImage(im.src, im.dataset.full || ''); $('#imgModal').classList.add('open'); document.body.classList.add('img-modal-open'); }
 });
 
-async function saveMyList(name, speciesMap, regions){
-  const arr=[...speciesMap.entries()].map(([k,v])=>{
+// La liste au format de Firestore (cles courtes). Sortie de saveMyList le 2026-12-10 : la liste de
+// l'annee ecrit aussi la liste de vie quand elle y fait entrer un oiseau jamais vu.
+function _especesVersFirestore(speciesMap){
+  return [...speciesMap.entries()].map(([k,v])=>{
     const e={ k, c:v.common, s:v.sci, d:v.date, l:v.loc, o:v.obs, n:!!v.nonSpecies };
     if(v.fr!==undefined) e.f = v.fr?1:0;   // 1=vu en France, 0=uniquement étranger, absent=inconnu
     if(v.country) e.co = v.country;        // code pays de la 1re obs (FR, ES, US...)
@@ -14628,6 +14641,9 @@ async function saveMyList(name, speciesMap, regions){
     if(v.manual) e.m = 1;                                           // ajout manuel -> marque l ajout manuel (le prochain dépôt le retire s il manque au CSV)
     if(v.addedAt) e.a = v.addedAt;                                  // horodatage d'apparition (pour tri "nouveautés" du fil)
     return e; });
+}
+async function saveMyList(name, speciesMap, regions){
+  const arr=_especesVersFirestore(speciesMap);
   const ref=doc(db,'leagues',leagueId,'members',myUid);
   // Une ligne de ligue est identifiee par l'UID Firebase, et par rien d'autre : deux comptes
   // font deux lignes, meme personne et meme nom. C'est arrive a quelqu'un qui, ayant oublie
@@ -14777,6 +14793,11 @@ function renderMyList(me){
   if(!wrap || !body) return;
   wrap.hidden = !me;
   if(!me) return;
+  _anneeSeg('#anneeSegListe');
+  if(_anneeVue()) return _renderMyListAnnee(me, _anneeVue(), body);
+  $('#anneeAjoutListe').hidden = true;
+  $('#myListTitre').firstChild.textContent = 'Mes espèces ';
+  $('#myListNote').textContent = 'Date et lieu de la première observation. Les plus récentes en premier.';
   const rows = [...me.species.values()].map(v => {
     const pd = parseDate(v.date);
     const nom = frName(v.sci, v.common);
@@ -15392,6 +15413,9 @@ $('#profAvatarReset')?.addEventListener('click', async () => {
   const me = realPeople.find(p => p.id === myUid); if(me){ me.avatar = ''; _renderAvatarPreview(me); }
 });
 $('#boardModes').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
+  // Un bouton d'annee ne change pas boardMode : la matrice « Qui a vu quoi » le lit pour sa rarete.
+  if(b.dataset.annee){ state.boardAnnee = +b.dataset.annee; renderBoard(); return; }
+  state.boardAnnee = null;
   state.boardMode=b.dataset.mode; renderResults(); });
 // Les trois tris restent colles juste sous l'entete du site (styles.css, --haut-entete). Sa
 // hauteur change avec la largeur (les onglets passent sur deux lignes) : on la suit.
@@ -15675,7 +15699,7 @@ $('#manualAddBtn')?.addEventListener('click', async ()=>{
     if(vue==='map') renderMap();
     // La grille se redessine d'elle-meme au retour de Firestore ; on n'attend pas ce
     // retour pour que la case soit deja en couleur quand la revelation la cherchera.
-    if(vue==='pokedex'){ _pkdxDerniereTaille = me.species.size; _pkdxRender(); }
+    if(vue==='pokedex'){ _pkdxDerniereTaille = _pkdxCleListe(); _pkdxRender(); }
     _ajoutRaz();
     setTimeout(()=>{ if(msg.className.includes('ok')) msg.textContent=''; }, 3500);
     // Depuis la fiche, l'ajout est le but : la fenetre se ferme et la fiche se met a jour.
@@ -15694,6 +15718,347 @@ $('#manualAddBtn')?.addEventListener('click', async ()=>{
   }
   btn.disabled=false;
 });
+
+/* ---------------- Liste de l'annee (2026-12-10) ----------------
+   Demande de Mathis : chaque annee, une liste a part, remplie a la main, pour renoter les oiseaux
+   deja vus qu'on revoit cette annee-la, et les nouveaux. Maquettes et choix :
+   notes-privees/maquettes-annee/ et en-cours.md. En bref :
+   - la question « Toute ma vie ou 2027 ? » a chaque visite, en arrivant sur Ma liste ou le
+     Birdydex (1-C), puis un bouton en haut de ces deux pages pour changer ;
+   - Birdydex de l'annee : seulement ses oiseaux, revus en couleur, les autres en gris (2-B) ;
+   - Ma liste de l'annee : le meme tableau, date et lieu de l'annee (3-A) ;
+   - saisie d'une sortie : date, pays et lieu une fois, puis les oiseaux (4-B), et depuis la fiche ;
+   - classement de l'annee, avec le nombre de nouveaux de chacun (5-B).
+   Un jamais-vu note dans l'annee entre aussi dans la liste de vie (ajout manuel, m:1), et un
+   oiseau dont la premiere observation de la vie tombe dans l'annee y compte tout seul : il a
+   forcement ete vu cette annee-la (choix de Mathis). Stockage : champ `annees` de la fiche
+   membre, deja lue par toute la ligue - aucun abonnement ni aucune lecture de plus.
+   Les variables sont en var : l'onglet restaure au demarrage peut dessiner avant ce bloc. */
+var ANNEE_DEBUT = 2027;   // la premiere annee ouverte : Mathis n'a pas voulu commencer en 2026
+var _vueAnnee = null;     // null = toute ma vie ; sinon l'annee affichee dans Ma liste et le Birdydex
+var _anneeDemandee = false;   // la question est posee une fois par visite (chargement de la page)
+var _anneeSortie = null;      // la sortie en cours de saisie : { an, oiseaux:[cle], depuisFiche }
+// L'annee du jour. localStorage « mb-annee-essai » la remplace pour essayer avant le 1er janvier.
+function _anneeCourante(){
+  try{ const f = +localStorage.getItem('mb-annee-essai'); if(f >= 2000 && f < 3000) return f; }catch(_){}
+  return new Date().getFullYear();
+}
+// Les annees ouvertes, la plus recente d'abord. Vide avant 2027 : rien ne s'affiche.
+function _anneesOuvertes(){ const a = []; for(let y = _anneeCourante(); y >= ANNEE_DEBUT; y--) a.push(y); return a; }
+function _anneeVue(){ return _vueAnnee && _anneesOuvertes().includes(_vueAnnee) ? _vueAnnee : null; }
+function _anneeMoi(){ return realPeople.find(p => p.id === myUid) || null; }
+function _anneeIso(s){ const pd = parseDate(s); return pd ? String(pd.ord).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3') : ''; }
+function _anneeDisp(iso){ return iso ? iso.replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3/$2/$1') : ''; }
+// La liste d'une annee d'un joueur : cle (nom latin actuel) -> { k, d (AAAA-MM-JJ), l, co, main, nouveau }.
+// main : notee a la main, donc retirable. nouveau : pas dans la vie avant cette annee.
+function _listeAnnee(p, an){
+  const m = new Map();
+  if(!p) return m;
+  const cle = k => _cleAjoutable(k) || k;
+  for(const e of ((p.annees || {})[an] || [])){
+    if(e && e.k) m.set(cle(e.k), { k: cle(e.k), d: e.d || '', l: e.l || '', co: e.co || '', main: true });
+  }
+  for(const [k, v] of p.species){
+    if(v.nonSpecies) continue;
+    const pd = parseDate(v.date);
+    if(!pd || Math.floor(pd.ord / 1e4) !== an || m.has(cle(k))) continue;
+    m.set(cle(k), { k: cle(k), d: _anneeIso(v.date), l: v.loc || '', co: v.country || '', main: false });
+  }
+  const vie = new Set(p.species.keys());
+  for(const e of m.values()){
+    // Dans la vie : nouveau si sa premiere observation tombe dans l'annee. Un jamais-vu note dans
+    // l'annee y entre avec la date de la sortie, donc il l'est aussi. Sans date : vu avant.
+    const v = p.species.get(e.k) || [...p.species.entries()].find(([k]) => _mineHasStrict(new Set([k]), e.k))?.[1];
+    const pd = v && parseDate(v.date);
+    e.nouveau = !_mineHasStrict(vie, e.k) || !!(pd && Math.floor(pd.ord / 1e4) === an);
+  }
+  return m;
+}
+// Empreinte de ce que montre le Birdydex : la vie, l'annee affichee et sa liste.
+function _pkdxCleListe(){
+  const me = _anneeMoi(), an = _anneeVue();
+  return (me?.species?.size ?? -1) + '|' + (an || '') + '|' + (an && me ? ((me.annees || {})[an] || []).length : '');
+}
+// Le bouton « Toute ma vie | 2027 » en haut de Ma liste et du Birdydex.
+function _anneeSeg(sel){
+  const box = $(sel); if(!box) return;
+  const ans = _anneesOuvertes();
+  box.hidden = !ans.length || !_anneeMoi();
+  if(box.hidden) return;
+  const cur = _anneeVue();
+  // L'annee en cours, et l'annee affichee si c'en est une passee : les autres attendent la question.
+  const montrees = [...new Set([ans[0], cur].filter(Boolean))].sort();
+  const html = `<button type="button" role="radio" data-annee=""${cur ? '' : ' class="on"'} aria-checked="${!cur}">Toute ma vie</button>`
+    + montrees.map(y => `<button type="button" role="radio" data-annee="${y}"${cur === y ? ' class="on"' : ''} aria-checked="${cur === y}">${y}</button>`).join('');
+  if(box.innerHTML !== html) box.innerHTML = html;
+}
+function _anneeRafraichit(){
+  renderMyList();
+  if(_vueBirdydex()){ _pkdxDerniereTaille = _pkdxCleListe(); _pkdxRender(); }
+}
+function _anneeChoisit(an){
+  _vueAnnee = an || null;
+  _anneeRafraichit();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.annee-seg button[data-annee]');
+  if(b) _anneeChoisit(b.dataset.annee ? +b.dataset.annee : null);
+});
+// 1-C : la question, une fois par visite, en arrivant sur Ma liste ou le Birdydex.
+function _anneeProposeChoix(){
+  if(_anneeDemandee) return;
+  const ans = _anneesOuvertes(), me = _anneeMoi();
+  const vue = document.querySelector('.tab.on')?.dataset.view;
+  if(!ans.length || !me || (vue !== 'load' && vue !== 'pokedex')) return;
+  // Pas par-dessus une autre fenetre ou le guide : elle attendra la prochaine arrivee.
+  if(document.querySelector('dialog[open]') || !$('#guide')?.hidden) return;
+  _anneeDemandee = true;
+  const ligne = (an, titre, n) => `<button type="button" class="annee-choix-ligne" data-choix="${an}"><span>${titre}</span><b>${n}</b></button>`;
+  const [courante, ...passees] = ans;
+  $('#anneeChoixListe').innerHTML = ligne('', 'Toute ma vie', me.species.size)
+    + ligne(courante, String(courante), _listeAnnee(me, courante).size)
+    + (passees.length ? '<p class="annee-choix-passees">Années passées</p>'
+      + passees.map(y => ligne(y, String(y), _listeAnnee(me, y).size)).join('') : '');
+  $('#anneeChoixDialog').showModal();
+}
+$('#anneeChoixDialog')?.addEventListener('click', e => {
+  const d = $('#anneeChoixDialog');
+  const l = e.target.closest('[data-choix]');
+  if(l){ d.close(); _anneeChoisit(l.dataset.choix ? +l.dataset.choix : null); return; }
+  if(e.target === d || e.target.closest('[data-ferme]')) d.close();
+});
+// 3-A : Ma liste de l'annee, le meme tableau que celui de la vie.
+function _renderMyListAnnee(me, an, body){
+  const liste = _listeAnnee(me, an);
+  $('#myListTitre').firstChild.textContent = 'Mes oiseaux de ' + an + ' ';
+  $('#myListCount').textContent = '· ' + liste.size;
+  $('#myListNote').textContent = 'Date et lieu de la première fois cette année. Les plus récentes en premier.';
+  const aj = $('#anneeAjoutListe');
+  aj.hidden = false; aj.textContent = '＋ Noter des oiseaux vus en ' + an;
+  const rows = [...liste.values()].map(e => {
+    const nom = FR_NAMES[e.k] || (me.species.get(e.k) || {}).common || e.k;
+    return { e, nom, q: _mapNorm(nom + ' ' + e.k + ' ' + e.l) };
+  }).sort((a, b) => b.e.d.localeCompare(a.e.d) || a.nom.localeCompare(b.nom, 'fr'));
+  const q = _mapNorm(($('#myListSearch')?.value || '').trim());
+  const vus = q ? rows.filter(r => r.q.includes(q)) : rows;
+  const tete = '<div class="mylist-row mylist-th"><span class="mylist-sp">Espèce</span>'
+    + '<span class="mylist-date">Date</span><span class="mylist-loc">Lieu</span></div>';
+  if(!vus.length){
+    body.innerHTML = tete + '<div class="mylist-empty">' + (q
+      ? 'Aucun oiseau ne correspond à « ' + esc($('#myListSearch').value.trim()) + ' ».'
+      : 'Aucun oiseau noté en ' + an + ' pour l’instant. Note ta première sortie avec le bouton ci-dessus.') + '</div>';
+    return;
+  }
+  body.innerHTML = tete + vus.map(({ e, nom }) => {
+    const n1 = '<a href="#" class="sp-link" data-sci="' + esc(e.k) + '">' + esc(nom) + '</a>'
+      + (e.nouveau ? ' <span class="annee-nouveau">nouveau</span>' : '');
+    const lat = '<span class="mylist-lat">' + esc(latinAff(e.k)) + '</span>';
+    const lieu = (e.co ? flagImg(e.co) : '') + esc(e.l || '');
+    // Seul ce qui a ete note a la main se retire : le reste vient du depot eBird.
+    const retirer = e.main ? '<button type="button" class="annee-retirer" data-retirer="' + esc(e.k) + '" aria-label="Retirer ' + esc(nom) + ' de ' + an + '" title="Retirer de ' + an + '">✕</button>' : '';
+    return '<div class="mylist-row"><span class="mylist-sp">' + n1 + lat + '</span>'
+      + '<span class="mylist-date">' + (_anneeDisp(e.d) || '-') + '</span>'
+      + '<span class="mylist-loc">' + (lieu || '-') + retirer + '</span></div>';
+  }).join('');
+}
+$('#anneeAjoutListe')?.addEventListener('click', () => _anneeOuvreSortie(_anneeVue() || _anneesOuvertes()[0], [], false));
+$('#myListBody')?.addEventListener('click', async e => {
+  const b = e.target.closest('[data-retirer]'); if(!b) return;
+  const an = _anneeVue(), me = _anneeMoi(); if(!an || !me) return;
+  const k = b.dataset.retirer;
+  if(!confirm('Retirer ' + (FR_NAMES[k] || k) + ' de ta liste ' + an + ' ?')) return;
+  const avant = (me.annees || {})[an] || [];
+  const liste = avant.filter(x => (_cleAjoutable(x.k) || x.k) !== k);
+  me.annees = { ...me.annees, [an]: liste };
+  _anneeRafraichit();
+  try{
+    await setDoc(doc(db, 'leagues', leagueId, 'members', myUid), { annees: { [an]: liste }, updatedAt: serverTimestamp() }, { merge: true });
+    renderResults();
+  }catch(err){
+    me.annees = { ...me.annees, [an]: avant };
+    _anneeRafraichit();
+    alert('Le retrait n’est pas passé : ' + (err?.message || err));
+  }
+});
+// Le bouton de la fiche espece : « ＋ Vu en 2027 », tant que l'oiseau n'est pas dans l'annee en cours.
+function _majBoutonAnnee(key){
+  const b = $('#smAnneeBtn'); if(!b) return;
+  const an = _anneesOuvertes()[0], me = _anneeMoi(), cle = _cleAjoutable(key);
+  b.hidden = !an || !me || !cle || _listeAnnee(me, an).has(cle);
+  b.dataset.sci = cle || '';
+  if(an) b.textContent = '＋ Vu en ' + an;
+}
+$('#smAnneeBtn')?.addEventListener('click', e => {
+  const sci = e.currentTarget.dataset.sci; if(!sci) return;
+  _anneeOuvreSortie(_anneesOuvertes()[0], [sci], true);
+});
+// 4-B : la fenetre de la sortie.
+function _anneeLieuxRecents(me){
+  const vus = [];
+  for(const an of Object.keys(me.annees || {}).sort().reverse()){
+    const l = ((me.annees[an] || []).slice().reverse()).map(e => e.l).filter(Boolean);
+    for(const x of l) if(!vus.includes(x)) vus.push(x);
+  }
+  return vus.slice(0, 6);
+}
+function _anneeOuvreSortie(an, oiseaux, depuisFiche){
+  const me = _anneeMoi(); if(!me || !an) return;
+  _anneeSortie = { an, oiseaux: [...oiseaux], depuisFiche: !!depuisFiche };
+  $('#anneeTitre').textContent = 'Oiseaux vus en ' + an;
+  // La date du jour si elle tombe dans l'annee, sinon son bord le plus proche.
+  const auj = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const min = an + '-01-01', max = an + '-12-31';
+  const date = $('#anneeDate');
+  date.min = min; date.max = auj >= min && auj <= max ? auj : max;
+  date.value = auj < min ? min : auj > max ? max : auj;
+  const pays = $('#anneePays');
+  if(pays.options.length <= 1){
+    const codes = Object.keys(COUNTRY_NAMES).filter(c => c !== 'FR').sort((a, b) => COUNTRY_NAMES[a].localeCompare(COUNTRY_NAMES[b], 'fr'));
+    pays.innerHTML = '<option value="FR">France</option>' + codes.map(c => `<option value="${c}">${esc(COUNTRY_NAMES[c])}</option>`).join('');
+  }
+  let dernierPays = 'FR', dernierLieu = '';
+  try{ dernierPays = localStorage.getItem('mb-annee-pays') || 'FR'; dernierLieu = localStorage.getItem('mb-annee-lieu') || ''; }catch(_){}
+  pays.value = [...pays.options].some(o => o.value === dernierPays) ? dernierPays : 'FR';
+  // Depuis la fiche, un seul oiseau : le dernier lieu est propose d'office (maquette 4-C).
+  $('#anneeLieu').value = depuisFiche ? dernierLieu : '';
+  $('#anneeLieux').innerHTML = _anneeLieuxRecents(me).map(l => `<button type="button" class="annee-puce" data-lieu="${esc(l)}">${esc(l)}</button>`).join('');
+  $('#anneeSearch').value = '';
+  $('#anneeSuggest').classList.remove('open');
+  $('#anneeMsg').textContent = ''; $('#anneeMsg').className = 'manual-msg';
+  _anneeDessineOiseaux();
+  $('#anneeDialog').showModal();
+  (depuisFiche ? $('#anneeEnregistrer') : $('#anneeSearch')).focus();
+}
+function _anneeDessineOiseaux(){
+  const s = _anneeSortie, me = _anneeMoi(); if(!s || !me) return;
+  const vie = new Set(me.species.keys());
+  $('#anneeOiseaux').innerHTML = s.oiseaux.map(k => `<span class="annee-puce annee-oiseau">${esc(FR_NAMES[k] || k)}`
+    + `<button type="button" data-enlever="${esc(k)}" aria-label="Enlever ${esc(FR_NAMES[k] || k)}">✕</button></span>`).join('');
+  const neufs = s.oiseaux.filter(k => !_mineHasStrict(vie, k)).map(k => FR_NAMES[k] || k);
+  $('#anneeNote').textContent = neufs.length
+    ? (neufs.length === 1 ? neufs[0] + ' n’est pas encore dans ta liste de vie : il y entre aussi.' : neufs.join(', ') + ' ne sont pas encore dans ta liste de vie : ils y entrent aussi.')
+      + (neufs.length === 1 ? ' Pense à le noter dans eBird, sinon ton prochain dépôt le retirera' : ' Pense à les noter dans eBird, sinon ton prochain dépôt les retirera')
+      + ' de ta vie (pas de ' + s.an + ').'
+    : '';
+  const n = s.oiseaux.length, btn = $('#anneeEnregistrer');
+  btn.disabled = !n;
+  btn.textContent = n > 1 ? 'Enregistrer les ' + n : 'Enregistrer';
+}
+function _anneeSuggestions(){
+  const s = _anneeSortie, me = _anneeMoi(), box = $('#anneeSuggest');
+  const res = manualSearch($('#anneeSearch').value);
+  if(!s || !me || !res.length){ box.classList.remove('open'); box.innerHTML = ''; return; }
+  const deja = _listeAnnee(me, s.an), vie = new Set(me.species.keys());
+  box.innerHTML = res.map(e => {
+    const tag = deja.has(e.sci) ? 'déjà noté en ' + s.an : s.oiseaux.includes(e.sci) ? 'dans la sortie' : !_mineHasStrict(vie, e.sci) ? 'nouveau pour toi' : '';
+    return `<div class="manual-suggest-item" data-sci="${esc(e.sci)}"><span>${esc(e.fr)}</span>${tag ? `<span class="tag">${tag}</span>` : ''}`
+      + `<span class="sci">${esc(latinAff(e.sci))}</span></div>`;
+  }).join('');
+  box.classList.add('open');
+}
+function _anneePrend(sci){
+  const s = _anneeSortie, me = _anneeMoi(); if(!s || !me) return;
+  const msg = $('#anneeMsg'); msg.textContent = ''; msg.className = 'manual-msg';
+  if(_listeAnnee(me, s.an).has(sci)){ msg.className = 'manual-msg err'; msg.textContent = (FR_NAMES[sci] || sci) + ' est déjà noté en ' + s.an + '.'; }
+  else if(!s.oiseaux.includes(sci)) s.oiseaux.push(sci);
+  $('#anneeSearch').value = '';
+  $('#anneeSuggest').classList.remove('open');
+  _anneeDessineOiseaux();
+  $('#anneeSearch').focus();
+}
+$('#anneeSearch')?.addEventListener('input', _anneeSuggestions);
+$('#anneeSearch')?.addEventListener('keydown', e => {
+  if(e.key !== 'Enter') return;
+  e.preventDefault();
+  const premier = $('#anneeSuggest .manual-suggest-item'); if(premier) _anneePrend(premier.dataset.sci);
+});
+$('#anneeDialog')?.addEventListener('click', e => {
+  const d = $('#anneeDialog');
+  // Une suggestion ou un ✕ redessines pendant leur clic ne sont plus dans la page : ce n'est pas un clic dehors.
+  if(!e.target.isConnected) return;
+  const it = e.target.closest('#anneeSuggest .manual-suggest-item');
+  if(it){ _anneePrend(it.dataset.sci); return; }
+  const en = e.target.closest('[data-enlever]');
+  if(en){ _anneeSortie.oiseaux = _anneeSortie.oiseaux.filter(k => k !== en.dataset.enlever); _anneeDessineOiseaux(); return; }
+  const lieu = e.target.closest('[data-lieu]');
+  if(lieu){ $('#anneeLieu').value = lieu.dataset.lieu; return; }
+  if(!e.target.closest('.annee-search')) $('#anneeSuggest').classList.remove('open');
+  if(e.target === d || e.target.closest('[data-ferme]')) d.close();
+});
+$('#anneeEnregistrer')?.addEventListener('click', async () => {
+  const s = _anneeSortie, me = _anneeMoi(), msg = $('#anneeMsg');
+  msg.className = 'manual-msg err';
+  if(!s || !s.oiseaux.length) return;
+  if(!myUid || !me){ msg.textContent = 'Charge d’abord ta liste principale.'; return; }
+  const date = $('#anneeDate').value;
+  if(!date || !date.startsWith(s.an + '-')){ msg.textContent = 'Choisis une date en ' + s.an + '.'; return; }
+  const lieu = $('#anneeLieu').value.trim().slice(0, 80), co = $('#anneePays').value || 'FR';
+  const deja = _listeAnnee(me, s.an);
+  const nouvelles = s.oiseaux.filter(k => !deja.has(k)).map(k => {
+    const e = { k, d: date, co }; if(lieu) e.l = lieu; return e;
+  });
+  if(!nouvelles.length){ msg.textContent = 'Ces oiseaux sont déjà notés en ' + s.an + '.'; return; }
+  const avant = (me.annees || {})[s.an] || [];
+  const liste = avant.concat(nouvelles);
+  // Un jamais-vu entre aussi dans la vie, comme un ajout manuel (choix de Mathis) : une seule
+  // ecriture pour toute la sortie, qui coute une lecture par membre abonne, pas une par oiseau.
+  const vie = new Set(me.species.keys());
+  const ajoutsVie = nouvelles.filter(e => !_mineHasStrict(vie, e.k));
+  for(const e of ajoutsVie){
+    const sci = e.k.split(' ').map((w, i) => i === 0 ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
+    me.species.set(e.k, { common: FR_NAMES[e.k], sci, date, loc: lieu || 'Ajout manuel', obs: 1,
+      fr: co === 'FR', country: co, nonSpecies: false, manual: true, addedAt: Date.now() });
+  }
+  const anneesAvant = me.annees;
+  me.annees = { ...me.annees, [s.an]: liste };
+  const payload = { annees: { [s.an]: liste }, updatedAt: serverTimestamp() };
+  if(ajoutsVie.length) payload.species = _especesVersFirestore(me.species);
+  const btn = $('#anneeEnregistrer'); btn.disabled = true;
+  try{
+    await setDoc(doc(db, 'leagues', leagueId, 'members', myUid), payload, { merge: true });
+    try{ localStorage.setItem('mb-annee-pays', co); if(lieu) localStorage.setItem('mb-annee-lieu', lieu); }catch(_){}
+    $('#anneeDialog').close();
+    renderResults();
+    _anneeRafraichit();
+    if(!$('#speciesModal')?.hidden) _majBoutonAnnee(s.oiseaux[0]);
+    if(ajoutsVie.length){
+      renderProfil();
+      if(s.depuisFiche) _majBoutonVu(ajoutsVie[0].k);
+      _debloque(ajoutsVie.map(e => e.k), { depuisFiche: s.depuisFiche });
+    }
+    annonce(nouvelles.length === 1 ? (FR_NAMES[nouvelles[0].k] || nouvelles[0].k) + ' noté en ' + s.an + '.' : nouvelles.length + ' oiseaux notés en ' + s.an + '.');
+  }catch(err){
+    me.annees = anneesAvant;
+    for(const e of ajoutsVie) me.species.delete(e.k);
+    msg.textContent = 'Erreur : ' + (err?.message || err);
+    btn.disabled = false;
+  }
+});
+// 5-B : le classement de l'annee. Un bouton par annee ouverte, apres les trois tris.
+function _anneeBoutonsClassement(){
+  const box = $('#anneeModes'); if(!box) return;
+  const html = _anneesOuvertes().slice().reverse().map(y =>
+    `<button type="button" data-annee="${y}"${state.boardAnnee === y ? ' class="on"' : ''}>${y}</button>`).join('');
+  if(box.innerHTML !== html) box.innerHTML = html;
+}
+function _renderBoardAnnee(an){
+  document.querySelectorAll('#boardModes button').forEach(b => b.classList.toggle('on', +b.dataset.annee === an));
+  const ranked = state.people.map(p => {
+    const l = _listeAnnee(p, an);
+    return { p, n: l.size, neufs: [...l.values()].filter(e => e.nouveau).length };
+  }).sort((a, b) => (b.n - a.n) || a.p.name.localeCompare(b.p.name, 'fr'));
+  const tete = ranked.length ? ranked[0].n : 0;
+  $('#boardList').innerHTML = `<div class="sheet-scroll"><table class="board-sheet board-annee">
+    <thead><tr><th class="c-rank">#</th><th>Joueur</th><th class="c-num on-metric">En ${an}</th></tr></thead>
+    <tbody>${ranked.map(({ p, n, neufs }, i) => `<tr class="${i < 3 && n ? 'podium-' + (i + 1) : ''}${p.isMe ? ' board-moi' : ''}">
+      <td class="c-rank">${i === 0 && n ? '★' : (i + 1)}</td>
+      <td class="who-cell" style="--series:var(--s${p.si})"><span class="who-in"><span class="dot"></span>${isOnline(p.id) ? '<span class="pname-dot" title="en ligne"></span>' : ''}<button type="button" class="who-name" data-fiche-joueur="${esc(p.id)}" title="Voir le profil de ${esc(p.name)}">${esc(p.name)}</button>${p.isMe ? '<span class="youtag">toi</span>' : ''}</span>`
+        + `<span class="annee-neufs">${neufs} nouveau${neufs > 1 ? 'x' : ''}</span></td>
+      <td class="c-num strong on-metric"><span class="board-score">${n}${tete > 0 ? `<span class="board-ecart" title="${n} sur ${tete}"><i style="width:${Math.round(n / tete * 100)}%"></i></span>` : ''}</span></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  // Le tableau de la vie se redessinera en entier au retour : sa copie memorisee n'est plus a l'ecran.
+  _boardHtmlPrec = '';
+}
 
 const VIEWS = { load:'#viewLoad', profil:'#viewProfil', ranking:'#viewRanking', map:'#viewMap', trophies:'#viewTrophies', chat:'#viewChat', photos:'#viewPhotos', feed:'#viewFeed', requests:'#viewRequests', quiz:'#viewQuiz', pokedex:'#viewPokedex', about:'#viewAbout', arbre:'#viewArbre', plus:'#viewPlus' };
 // Hamburger menu + FABs Chat/Photos : delegate vers les tabs caches.
@@ -15969,6 +16334,7 @@ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',e=>{
   if(b.dataset.view==='requests'){ renderRequests(); markSeen('requests'); }
   if(b.dataset.view==='quiz') renderQuizInit();
   if(b.dataset.view==='pokedex') renderPokedex();
+  if(b.dataset.view==='pokedex' || b.dataset.view==='load') _anneeProposeChoix();
   if(b.dataset.view==='arbre') renderArbre();
   if(b.dataset.view==='map'){
     // Première ouverture : le Récent, sans allumer sa couche (la carte arrive vide, 2026-10-23).
@@ -21816,6 +22182,7 @@ function _openSpeciesModalSuite(sci, key, modal, _wasOpen, _savedScroll){
     // Mutex audio wrapper-level (voir IIFE en bas) : couvre auto les nouveaux <audio>.
   });
   _majBoutonVu(key);
+  _majBoutonAnnee(key);
   _openSpeciesModalLiens(sci, key, modal, _wasOpen, _savedScroll);
 }
 // « Ajouter à ma liste » : seulement pour une espece que la grille du Birdydex montre grisee, avec
@@ -24155,7 +24522,9 @@ function _pkdxSaveFilters(){ try{ localStorage.setItem('mb-pkdx-filters', JSON.s
 // accidentelles que la grille cache, ignorait les statuts X / P / N et la zone. « Rapaces »
 // annoncait 28 especes pour 26 cases (2026-10-23). exclude retire un filtre, pour qu'une
 // fenetre dise combien il resterait en changeant le sien.
-function _pkdxLignes(mine, exclude){
+// vie : la liste de toute la vie, quand mine est celle d'une annee. Une accidentelle vue un jour
+// reste dans la grille de l'annee, grisee, comme les autres oiseaux pas encore revus.
+function _pkdxLignes(mine, exclude, vie){
   // Filtres UI (appliques sur la liste triee, sans jamais recalculer les numeros).
   const q = _mapNorm(_pkdxFilters.search || '');
   const famF = exclude === 'family' ? '' : (_pkdxFilters.family || '');
@@ -24168,7 +24537,7 @@ function _pkdxLignes(mine, exclude){
     const { sci, nm, fam, tier, val, exo, cat, cats, accidentelle, saison } = r;
     // Accidentelle non cochee : hors catalogue, on ne l affiche pas. Cochee, elle reste —
     // l utilisateur l a bien vue, ce n est pas a nous de l effacer de sa collection.
-    if(accidentelle && !mine.has(sci)) continue;
+    if(accidentelle && !mine.has(sci) && !(vie && _mineHasStrict(vie, sci))) continue;
     if(q && !_mapNorm(nm).includes(q) && !sci.includes(q)) continue;
     if(famF && !passeFamille(fam, famF)) continue;
     // Mode filtre : si des cats N/P/X sont selectionnees, on affiche UNIQUEMENT les
@@ -24366,7 +24735,18 @@ function _pkdxRender(){
   // let, pas const : le filtre par zone et le tri par rarete reassignent. Ils levaient une
   // TypeError qui tuait _pkdxRender au milieu - la grille ne bougeait plus, ni au changement
   // de zone ni au changement de tri.
-  let rows = _pkdxLignes(mine);
+  // Liste de l'annee (maquette 2-B, Mathis 2026-12-10) : seulement les oiseaux de sa vie. « Vue »
+  // veut dire revue cette annee (en couleur) ; les autres restent avec leur photo, en gris.
+  // Les jamais-vus sortent de la grille : un seul gris, pas deux qui se confondent.
+  const an = _anneeVue();
+  const anListe = an ? _listeAnnee(me, an) : null;
+  let rows = an ? _pkdxLignes(new Set(anListe.keys()), undefined, mine) : _pkdxLignes(mine);
+  if(an) rows = rows.filter(r => r.owned || _mineHasStrict(mine, r.sci))
+    .map(r => r.owned ? { ...r, nouveau: !!(anListe.get(r.sci) || {}).nouveau } : { ...r, avant: true });
+  _anneeSeg('#anneeSegPkdx');
+  // Les boutons « Vues / Non observées » parlent de l'annee dans cette vue.
+  { const [t, v, n] = document.querySelectorAll('#pkdxFiltres [data-pkdx-owned]');
+    if(t && v && n){ v.textContent = an ? 'Revues' : 'Vues'; n.textContent = an ? 'Pas encore revues' : 'Non observées'; } }
   // Rendu des chips rareté : style unifie avec le filtre carte (.rar-chip compact).
   const chipsBox = document.getElementById('pkdxTierChips');
   if(chipsBox){
@@ -24461,7 +24841,11 @@ function _pkdxRender(){
   rows = _pkdxGardeZone(rows, vues, zone);
   // Apres le filtre par zone : « filtré : N » se calculait avant, et annoncait en Vendee les
   // especes de toute la France que la grille ne montrait pas (Mathis, 2026-10-23).
-  if(counter) counter.innerHTML = `<strong>${totalOwned}</strong> espèces vues sur ${totalFR}${rows.length !== totalFR ? ` · filtré : ${rows.length}` : ''}`;
+  if(counter && an){
+    // Toute la liste de l'annee, pas seulement ce que le pays affiche : le meme chiffre que le classement.
+    const nNouv = [...anListe.values()].filter(e => e.nouveau).length;
+    counter.innerHTML = `<strong>${anListe.size}</strong> en ${an}${nNouv ? ` · ${nNouv} nouveau${nNouv > 1 ? 'x' : ''}` : ''}`;
+  } else if(counter) counter.innerHTML = `<strong>${totalOwned}</strong> espèces vues sur ${totalFR}${rows.length !== totalFR ? ` · filtré : ${rows.length}` : ''}`;
   if(!rows.length){ _pkdxPoser(grid, [], null); empty.style.display = ''; return; }
   empty.style.display = 'none';
   const tri = _pkdxFilters.sort || 'famille';
@@ -24473,8 +24857,10 @@ function _pkdxRender(){
   }
   // « 2 » : vue mais pas encore decouverte (case sur fond a part, cf. _aDecouvrir).
   const dec = _decouvertes();
-  const rowsHash = rows.length + '|' + (cont || country) + '|' + zone + '|' + tri + '|'
-    + rows.map(r => r.sci + (r.owned ? (dec.has(r.sci) ? '2' : '1') : '0')).join(',');
+  // L'annee affichee et l'etat de chaque case dans cette annee : sans eux, passer de « Toute ma vie »
+  // a 2027 trouvait la meme empreinte et gardait l'ancienne grille.
+  const rowsHash = rows.length + '|' + (cont || country) + '|' + zone + '|' + tri + '|' + (an || '') + '|'
+    + rows.map(r => r.sci + (r.owned ? (r.nouveau ? '3' : dec.has(r.sci) ? '2' : '1') : r.avant ? '4' : '0')).join(',');
   // On compte les cartes et non les enfants : les titres de famille ou de milieu en sont
   // aussi, et comparer les enfants refaisait la grille entiere a chaque passage.
   if(rowsHash === _pkdxLastRowsHash && _pkdxEnCours === rowsHash) return;   // la meme grille se remplit encore
@@ -24532,19 +24918,23 @@ function _pkdxRender(){
     const infoPastille = vue.absente ? 'jamais notée ici' : '';
     // Seules les cases cochees portent une photo : une manquante reste une silhouette, et
     // telecharger 500 Ko pour la griser n'apporterait rien.
-    const photoConnue = r.owned ? _photoCarteConnue(r.sci) : '';
+    // Pas encore revue cette annee : elle a ete vue, sa photo vient, passee en gris par la CSS.
+    const avecPhoto = r.owned || r.avant;
+    const photoConnue = avecPhoto ? _photoCarteConnue(r.sci) : '';
+    const etat = r.avant ? 'pas encore revue en ' + an : r.owned ? (an ? 'revue en ' + an + (r.nouveau ? ', nouvelle' : '') : 'observée') : 'non observée';
     // Absente de la zone choisie : la case reste, en retrait. La masquer ferait croire que
     // l'espece n'existe pas, alors qu'elle est seulement ailleurs.
     // role="button" et tabindex : la case s'ouvre au clavier (Entree, Espace), voir le gestionnaire
     // keydown sous la delegation du clic. Hors de portee du clavier jusqu'a l'audit du 2026-11-03.
-    return `<div class="pkdx-card${r.owned?'':' missing'}${r.owned && dec.has(r.sci) ? ' a-decouvrir' : ''}" data-sci="${esc(r.sci)}" role="button" tabindex="0" aria-label="${esc(r.nm)}, ${r.owned ? 'observée' : 'non observée'}${r.owned && dec.has(r.sci) ? ', à découvrir' : ''}">
+    return `<div class="pkdx-card${r.owned?'':r.avant?' pkdx-avant':' missing'}${r.owned && !an && dec.has(r.sci) ? ' a-decouvrir' : ''}" data-sci="${esc(r.sci)}" role="button" tabindex="0" aria-label="${esc(r.nm)}, ${etat}${r.owned && !an && dec.has(r.sci) ? ', à découvrir' : ''}">
+      ${r.nouveau ? '<span class="pkdx-nouveau">nouveau</span>' : ''}
       <span class="pkdx-num">#${num}</span>
       ${r.saison ? `<span class="pkdx-saison" data-tip="Espèce nettement saisonnière : elle déserte une bonne partie de l'année. Viser le bon mois change tout.">◑</span>` : ''}
       ${cats.length ? `<span class="pkdx-exos">${exoChips}</span>` : ''}
       <span class="pkdx-tier" style="background:${fondBadge};"${infoPastille ? ` data-tip="${infoPastille}"` : ''}>${badgeText}</span>
-      <div class="pkdx-img"${photoConnue || !r.owned ? '' : ` data-pkdx-lazy="${esc(r.sci)}"`}>${photoConnue
+      <div class="pkdx-img"${photoConnue || !avecPhoto ? '' : ` data-pkdx-lazy="${esc(r.sci)}"`}>${photoConnue
         ? _imgVignette(photoConnue, r.nm)
-        : (r.owned ? '🐦' : '')}</div>
+        : (avecPhoto ? '🐦' : '')}</div>
       <div class="pkdx-name">${esc(r.nm)}</div>
       <div class="pkdx-sci">${esc(latinAff(r.sci))}</div>
     </div>`;
