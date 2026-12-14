@@ -3832,9 +3832,9 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
     color:var(--sur-accent); background:var(--accent); border-radius:6px; padding:3px 6px; }
   .pkdx-nouveau { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); z-index:2; }
   .annee-nouveau { vertical-align:2px; margin-left:4px; }
-  .mylist-loc .annee-retirer { margin-left:8px; border:none; background:transparent; color:var(--ink-3); cursor:pointer;
+  .mylist-loc .annee-retirer, .mylist-loc .vie-retirer { margin-left:8px; border:none; background:transparent; color:var(--ink-3); cursor:pointer;
     font-size:14px; padding:2px 6px; border-radius:6px; }
-  .mylist-loc .annee-retirer:hover { background:var(--surface-2); color:var(--ink); }
+  .mylist-loc .annee-retirer:hover, .mylist-loc .vie-retirer:hover { background:var(--surface-2); color:var(--ink); }
   .annee-choix-liste { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
   .annee-choix-ligne { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%;
     padding:14px 16px; border:1px solid var(--line-2); border-radius:12px; background:var(--surface);
@@ -3876,6 +3876,10 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .species-modal .sm-vu:hover { background:#eef7f6; }
   .species-modal .sm-vu:focus-visible { outline:3px solid #fff; outline-offset:2px; }
   .species-modal .sm-vu[hidden] { display:none; }
+  /* Retirer : meme pastille blanche (le degrade de l'en-tete change selon le milieu), encre rouge
+     sombre pour qu'on ne le prenne pas pour un ajout. */
+  .species-modal .sm-retirer { color:#9b2c22; }
+  .species-modal .sm-retirer:hover { background:#fbefed; }
 
   /* La scène « espèce débloquée », façon walkout de jeu de foot (refaite le 2026-10-11 : la
      première carte, sobre, n'était « pas ouf »). Plein écran, sombre exprès : c'est un moment
@@ -5067,5 +5071,5 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
 /* Liste de l annee au doigt : 52 px ecrits font 44 a l ecran (2026-12-10). */
 @media (pointer: coarse){
   .annee-seg button, .annee-puce, .annee-choix-ligne, .cp-btn.pays-obs { min-height:52px; }
-  .mylist-loc .annee-retirer, .annee-oiseau button { min-width:52px; min-height:52px; }
+  .mylist-loc .annee-retirer, .mylist-loc .vie-retirer, .annee-oiseau button { min-width:52px; min-height:52px; }
 }

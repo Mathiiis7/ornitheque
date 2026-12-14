@@ -14800,10 +14800,10 @@ function renderMyList(me){
   $('#anneeAjoutListe').hidden = true;
   $('#myListTitre').firstChild.textContent = 'Mes espèces ';
   $('#myListNote').textContent = 'Date et lieu de la première observation. Les plus récentes en premier.';
-  const rows = [...me.species.values()].map(v => {
+  const rows = [...me.species.entries()].map(([cle, v]) => {
     const pd = parseDate(v.date);
     const nom = frName(v.sci, v.common);
-    return { v, nom, ord: pd ? pd.ord : 0,
+    return { v, cle, nom, ord: pd ? pd.ord : 0,
       date: pd ? String(pd.ord).replace(/^(\d{4})(\d\d)(\d\d)$/, '$3/$2/$1') : '',
       q: _mapNorm(nom + ' ' + v.sci + ' ' + (v.loc || '')) };
   });
@@ -14819,19 +14819,71 @@ function renderMyList(me){
     body.innerHTML = tete + '<div class="mylist-empty">Aucune espèce ne correspond à « ' + esc($('#myListSearch').value.trim()) + ' ».</div>';
     return;
   }
-  body.innerHTML = tete + vus.map(({ v, nom, date }) => {
+  body.innerHTML = tete + vus.map(({ v, cle, nom, date }) => {
     // Pas de fiche pour les « sp. » et les hybrides : openSpeciesModal ne les connait pas
     const n1 = v.nonSpecies || !v.sci
       ? '<span>' + esc(nom) + '</span>'
       : '<a href="#" class="sp-link" data-sci="' + esc(v.sci) + '">' + esc(nom) + '</a>';
     const lat = v.sci && v.sci !== nom ? '<span class="mylist-lat">' + esc(latinAff(v.sci)) + '</span>' : '';
     const lieu = (v.country ? flagImg(v.country) : '') + esc(v.loc || '');
+    const retirer = '<button type="button" class="vie-retirer" data-retirer-vie="' + esc(cle) + '" aria-label="Retirer ' + esc(nom) + ' de ma liste" title="Retirer de ma liste">✕</button>';
     return '<div class="mylist-row"><span class="mylist-sp">' + n1 + lat + '</span>'
       + '<span class="mylist-date">' + (date || '-') + '</span>'
-      + '<span class="mylist-loc">' + (lieu || '-') + '</span></div>';
+      + '<span class="mylist-loc">' + (lieu || '-') + retirer + '</span></div>';
   }).join('');
 }
 $('#myListSearch')?.addEventListener('input', () => renderMyList());
+$('#myListBody')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-retirer-vie]'); if(!b) return;
+  _retirerDeMaListe(b.dataset.retirerVie);
+});
+
+/* ---- Retirer une espece de sa liste de vie (demande de Mathis, 2026-12-14) ----
+   Depuis Ma liste (✕ de chaque ligne) et depuis la fiche espece (donc aussi depuis le Birdydex).
+   Toutes les especes se retirent, choix de Mathis ; mais la liste deposee fait foi a chaque
+   depot (_enregistreListe) : un oiseau venu du fichier eBird y revient au prochain depot, et la
+   confirmation le dit. Les listes des annees ne sont pas touchees. */
+// La cle sous laquelle l'espece est rangee chez moi : la fiche peut parler du nom latin actuel
+// quand ma liste garde un ancien nom (meme correspondance que _mineHasStrict).
+function _cleDansMaListe(me, sci){
+  const k = (sci || '').trim().toLowerCase();
+  if(me.species.has(k)) return k;
+  if(SCI_ALIAS[k] && me.species.has(SCI_ALIAS[k])) return SCI_ALIAS[k];
+  for(const [old, canon] of Object.entries(SCI_ALIAS)) if(canon === k && me.species.has(old)) return old;
+  return null;
+}
+async function _retirerDeMaListe(sci){
+  const me = realPeople.find(p => p.id === myUid); if(!me) return;
+  const cle = _cleDansMaListe(me, sci); if(!cle) return;
+  const v = me.species.get(cle);
+  const nom = frName(v.sci, v.common) || cle;
+  const msg = 'Retirer ' + nom + ' de ta liste ?' + (v.manual ? ''
+    : '\n\nCet oiseau vient de ton fichier eBird : il reviendra à ton prochain dépôt de liste si tu ne le retires pas aussi dans eBird.');
+  if(!confirm(msg)) return;
+  me.species.delete(cle);
+  _apresChangementListe(cle);
+  try{
+    await saveMyList(me.name, me.species);
+    annonce(nom + ' est retiré de ta liste.');
+  }catch(err){
+    me.species.set(cle, v);
+    _apresChangementListe(cle);
+    alert('Le retrait n’est pas passé : ' + (err?.message || err));
+  }
+}
+// Meme rafraichissement que l'ajout manuel, sans attendre le retour de Firestore.
+function _apresChangementListe(cle){
+  renderResults();
+  renderProfil();
+  renderMyList();
+  const vue = document.querySelector('.tab.on')?.dataset.view;
+  if(vue === 'map') renderMap();
+  if(vue === 'pokedex'){ _pkdxDerniereTaille = _pkdxCleListe(); _pkdxRender(); }
+  if(!$('#speciesModal')?.hidden && $('#smRetirerBtn')?.dataset.sci){
+    const k = $('#smRetirerBtn').dataset.sci;
+    _majBoutonVu(k); _majBoutonRetirer(k); _majBoutonAnnee(k);
+  }
+}
 
 const fileInput=$('#file'), drop=$('#drop');
 // Liste analysee qui attend un prenom pour partir. Voir handleFiles() : plutot que d'ouvrir
@@ -22190,6 +22242,7 @@ function _openSpeciesModalSuite(sci, key, modal, _wasOpen, _savedScroll){
   });
   _majBoutonVu(key);
   _majBoutonAnnee(key);
+  _majBoutonRetirer(key);
   _openSpeciesModalLiens(sci, key, modal, _wasOpen, _savedScroll);
 }
 // « Ajouter à ma liste » : seulement pour une espece que la grille du Birdydex montre grisee, avec
@@ -22208,6 +22261,14 @@ function _majBoutonVu(key){
   b.hidden = !me || !cle || _mineHasStrict(new Set(me.species.keys()), key);
   b.dataset.sci = cle || '';
 }
+// « Retirer de ma liste » : l'inverse exact du bouton d'ajout, affiche quand l'espece est chez moi.
+function _majBoutonRetirer(key){
+  const b = $('#smRetirerBtn'); if(!b) return;
+  const me = realPeople.find(p => p.id === myUid);
+  b.hidden = !me || !_cleDansMaListe(me, key);
+  b.dataset.sci = key || '';
+}
+$('#smRetirerBtn')?.addEventListener('click', e => _retirerDeMaListe(e.currentTarget.dataset.sci));
 function _openSpeciesModalLiens(sci, key, modal, _wasOpen, _savedScroll){
   // Liens externes
   const code = _sciToCode(sci);
