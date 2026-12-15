@@ -3865,6 +3865,57 @@ function demander(texte, { ok = 'Confirmer', saisie = null, seul = false } = {})
     (champ || d.querySelector('[data-non]') || d.querySelector('[data-oui]')).focus();
   });
 }
+// ---- Écrans vides (qg#123, piste A choisie par Mathis le 2026-12-15) ----
+// Un petit dessin au trait, ce qui apparaîtra ici, et UN bouton qui fait le premier pas. Quand ce
+// sont les filtres qui cachent tout, le bouton les efface. Avant : une phrase grise sous l'en-tête
+// d'un tableau vide (maquette notes-privees/maquettes/ecrans-vides/).
+const VIDE_DESSINS = {
+  annee: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4"/><path d="M7.5 13h1.5M11.25 13h1.5M15 13h1.5M7.5 16.5h1.5M11.25 16.5h1.5"/>',
+  profil: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  classement: '<path d="M3 20h18M5 20v-6h4v6M10 20V9h4v11M15 20v-8h4v8"/>',
+  fil: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  filtres: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
+};
+function _videHtml({ dessin, titre, texte, bouton, action }){
+  return '<div class="vide-etat">'
+    + (dessin ? '<svg class="vide-dessin" viewBox="0 0 24 24" aria-hidden="true">' + VIDE_DESSINS[dessin] + '</svg>' : '')
+    + (titre ? '<h3 class="vide-titre">' + esc(titre) + '</h3>' : '')
+    + (texte ? '<p class="vide-texte">' + esc(texte) + '</p>' : '')
+    + (bouton ? '<button type="button" class="btn vide-bouton" data-vide-action="' + esc(action) + '">' + esc(bouton) + '</button>' : '')
+    + '</div>';
+}
+// Ouvrir Ma liste et la fenêtre de dépôt, depuis n'importe quel écran vide.
+function _videVersDepot(){
+  const t = document.querySelector('.tab[data-view="load"]');
+  if(t && !t.classList.contains('on')) t.click();
+  _closeFabPanel();
+  $('#mlBoxCharger')?.click();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-vide-action]'); if(!b) return;
+  const a = b.dataset.videAction;
+  if(a === 'charger') _videVersDepot();
+  else if(a === 'annee') $('#anneeAjoutListe')?.click();
+  else if(a === 'photo') $('#photoInput')?.click();
+  else if(a === 'filtres-fil'){ feedPerson = 'any'; feedTier = 'any'; renderFeed(); }
+  else if(a === 'filtres-pkdx') _pkdxEffacerFiltres();
+});
+// Les écrans vides fixes, écrits une fois : leur texte ne dépend de rien.
+{
+  const p = $('#profilEmpty');
+  if(p) p.innerHTML = _videHtml({ dessin:'profil', titre:'Ton profil se construit avec ta liste',
+    texte:'Dépose ta life list eBird : tes dernières coches, tes pays, tes familles et tes records apparaîtront ici.',
+    bouton:'Charger ma liste', action:'charger' });
+  const r = $('#rankingEmptyIn');
+  if(r) r.innerHTML = _videHtml({ dessin:'classement', titre:'Rejoins la ligue',
+    texte:'Dépose ta liste eBird pour voir qui mène la ligue et comparer vos oiseaux.',
+    bouton:'Charger ma liste', action:'charger' });
+  const k = $('#pkdxEmpty');
+  if(k) k.innerHTML = _videHtml({ dessin:'filtres', titre:'Rien avec ces filtres',
+    texte:'Aucune espèce ne correspond à ta recherche, à la famille ou aux raretés choisies.',
+    bouton:'Effacer les filtres', action:'filtres-pkdx' });
+}
 // Infobulle maison. Celle du navigateur n'est pas stylable - rectangle blanc a angles vifs,
 // police systeme, apparition lente - et on ne peut pas non plus la positionner. On garde le
 // meme principe : un texte porte par l'element, mais sous data-tip au lieu de title, et une
@@ -7500,7 +7551,7 @@ function applySnapshot(snap){
   // « Ajouter », « Mon prenom » et « Retirer » ne paraissent qu'a un membre. Pas de
   // style.display en ligne ici : il passerait devant la grille des box.
   $('#leaguebar').classList.toggle('est-membre', !!me);
-  const obd=$('#onboarding'); if(obd) obd.style.display = me ? 'none' : '';
+  _accueilMaj(me || null);
   // Le nombre d'especes vit dans le titre de la liste : plus de bloc vert dans la zone de depot.
   const dropSmall = $('#dropSmall');
   if(dropSmall) dropSmall.textContent = me ? 'ou clique pour le choisir - il remplace ta liste actuelle' : 'ou clique pour le choisir';
@@ -7526,7 +7577,7 @@ function subscribe(){
     // Un refus ferme l attente lui aussi : quelqu un qui n est pas encore membre n aura
     // jamais de snapshot, et il doit voir l ecran de depot plutot qu un logo qui tourne.
     err=>{ _retireSplash();
-           if(err && err.code==='permission-denied'){ console.info('Liste des membres refusee : pas encore membre de la ligue.'); return; } console.error(err); showError(err); });
+           if(err && err.code==='permission-denied'){ console.info('Liste des membres refusee : pas encore membre de la ligue.'); _accueilMaj(null); return; } console.error(err); showError(err); });
   // Favoris hotspots personnels - stockés sur le doc membre (champ favHotspots)
   // pour bénéficier des règles Firebase existantes autorisant l'update de son propre membre.
   if(unsubFavs){ unsubFavs(); unsubFavs=null; }
@@ -8061,7 +8112,8 @@ function _setModalImage(previewSrc, fullSpec){
 function renderPhotos(){
   const grid=$('#photoGrid'); if(!grid) return;
   const byId=new Map(realPeople.map(p=>[p.id,p.name]));
-  if(!photos.length){ grid.innerHTML='<p class="help" style="grid-column:1/-1;margin:0;">Aucune photo pour l\'instant. Partage la première ! 📸</p>'; return; }
+  if(!photos.length){ grid.innerHTML = '<div style="grid-column:1/-1">' + _videHtml({ dessin:'photo', titre:'Aucune photo pour l’instant',
+    texte:'Les photos d’oiseaux de la ligue s’afficheront ici. Partage la première !', bouton:'Publier une photo', action:'photo' }) + '</div>'; return; }
   grid.innerHTML=photos.map(ph=>{
     const authoritative=byId.get(ph.uid);
     const nm=authoritative||ph.name||'Invité';
@@ -8376,9 +8428,13 @@ function renderFeed(){
   const top=items.slice(0,60);
   if(!top.length){
     const filtered = feedPerson!=='any' || feedTier!=='any';
+    const membre = realPeople.some(p => p.id === myUid);
     el.innerHTML = filtered
-      ? '<p class="help" style="margin:0;">Aucune observation correspondant aux filtres.</p>'
-      : '<p class="help" style="margin:0;">Aucune observation pour le moment. Charge ta liste ! 🐦</p>';
+      ? _videHtml({ dessin:'filtres', titre:'Rien avec ces filtres', texte:'Aucune observation ne correspond à cette personne ou à cette rareté.',
+          bouton:'Effacer les filtres', action:'filtres-fil' })
+      : _videHtml({ dessin:'fil', titre:'Aucune observation pour le moment',
+          texte:'Les nouveaux oiseaux de la ligue s’afficheront ici, au fur et à mesure.',
+          bouton: membre ? '' : 'Charger ma liste', action:'charger' });
     return;
   }
   let lastSeen=0; try{ lastSeen = +localStorage.getItem('mb-seen-feed')||0; }catch(_){ }
@@ -14991,8 +15047,9 @@ async function _enregistreListe(parsed, name){
     // Le tuto a fini son travail : on le ferme pour montrer la liste. En cas d'erreur il reste
     // ouvert, puisque #myStatus et le message vivent dedans.
     $('#tutoDialog')?.close();
-    // Premier depot : on lui propose le tour de l'appli. Un membre qui redepose ne le revoit pas.
-    if(nouveauVenu) guideOuvre(true);
+    // Premier depot : la carte d'accueil passe a sa 3e etape (le Birdydex). Le tour du site n'est
+    // plus propose d'office (choix de Mathis le 2026-12-15, qg#121) : il reste dans le menu.
+    if(nouveauVenu){ try{ localStorage.setItem('mb-accueil', 'birdydex'); }catch(_){} _accueilMaj(null, true); }
     // Pas d'animation tout de suite : un message envoie au Birdydex, ou chaque nouvelle
     // espece attend sur un fond a part qu'on la touche (voulu par Mathis le 2026-10-11).
     else _annonceDecouvertes(debloquees);
@@ -15134,6 +15191,67 @@ $('#mlBoxPrenom')?.addEventListener('click', () => {
 $('#prenomDialog')?.addEventListener('cancel', () => $('#myName').blur());
 $('#prenomDialog')?.addEventListener('keydown', e => {
   if(e.key === 'Enter' && e.target.id === 'myName'){ e.target.blur(); $('#prenomDialog').close(); }
+});
+// ---- Accueil d'un nouveau venu (qg#121, piste A choisie par Mathis le 2026-12-15) ----
+// Trois etapes : prenom, liste, Birdydex. Visible tant qu'on n'est pas membre, puis apres le premier
+// depot jusqu'a l'ouverture du Birdydex (« mb-accueil » = 'birdydex'). Un membre d'avant ne la voit
+// jamais : la cle n'est posee que par un premier depot.
+// Le prenom d'un non-membre ne vit que dans le champ jusqu'au depot : on le garde dans le
+// navigateur, sinon un rechargement le perdait et l'etape 1 se decochait.
+function _accueilMaj(me, apresDepot){
+  const c = $('#onboarding'); if(!c) return;
+  if(me === undefined) me = realPeople.find(p => p.id === myUid) || null;
+  let etat = ''; try{ etat = localStorage.getItem('mb-accueil') || ''; }catch(_){}
+  c.hidden = !(!me || etat === 'birdydex' || apresDepot);
+  if(c.hidden) return;
+  const champ = $('#myName');
+  if(!me && champ && !champ.value.trim()){
+    try{ const p = localStorage.getItem('mb-prenom-attente'); if(p) champ.value = p; }catch(_){}
+  }
+  const fait = {
+    prenom: !!me || !!(champ && champ.value.trim()),
+    liste: !!me || !!apresDepot,
+    birdydex: false,
+  };
+  let courante = null, n = 0;
+  c.querySelectorAll('.acc-liste li').forEach(li => {
+    const k = li.dataset.acc, ok = fait[k];
+    if(ok) n++;
+    const estCourante = !ok && !courante;
+    if(estCourante) courante = k;
+    li.classList.toggle('fait', ok);
+    li.classList.toggle('courante', estCourante);
+    li.querySelector('.acc-num').textContent = ok ? '✓' : String([...li.parentNode.children].indexOf(li) + 1);
+    li.querySelector('[data-acc-go]').hidden = !estCourante;
+  });
+  $('#accCompte').textContent = n + ' sur 3';
+  $('#accJauge').style.width = (n / 3 * 100) + '%';
+}
+function _accueilBirdydexVu(){
+  let etat = ''; try{ etat = localStorage.getItem('mb-accueil') || ''; }catch(_){}
+  if(etat !== 'birdydex') return;
+  try{ localStorage.setItem('mb-accueil', 'fini'); }catch(_){}
+  const c = $('#onboarding'); if(c) c.hidden = true;
+}
+$('#onboarding')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-acc-go]'); if(!b) return;
+  const quoi = b.dataset.accGo;
+  if(quoi === 'liste') _tutoVa('choix');
+  else if(quoi === 'birdydex') document.querySelector('.tab[data-view="pokedex"]')?.click();
+  else if(quoi === 'prenom'){
+    _placePrenom($('#prenomSlot'));
+    _lockMyNameIfSet();
+    $('#prenomDialog').showModal();
+    $('#myName').focus();
+  }
+});
+// Fermer la fenetre du prenom met la carte a jour ; un non-membre garde son prenom en attente.
+$('#prenomDialog')?.addEventListener('close', () => {
+  if(!iAmInLeague){
+    const v = ($('#myName')?.value || '').trim();
+    try{ if(v) localStorage.setItem('mb-prenom-attente', v); else localStorage.removeItem('mb-prenom-attente'); }catch(_){}
+  }
+  _accueilMaj();
 });
 $('#mlBoxAjout')?.addEventListener('click', () => {
   _ajoutDepuisFiche = null;
@@ -15902,9 +16020,11 @@ function _renderMyListAnnee(me, an, body){
   const tete = '<div class="mylist-row mylist-th"><span class="mylist-sp">Espèce</span>'
     + '<span class="mylist-date">Date</span><span class="mylist-loc">Lieu</span></div>';
   if(!vus.length){
-    body.innerHTML = tete + '<div class="mylist-empty">' + (q
-      ? 'Aucun oiseau ne correspond à « ' + esc($('#myListSearch').value.trim()) + ' ».'
-      : 'Aucun oiseau noté en ' + an + ' pour l’instant. Note ta première sortie avec le bouton ci-dessus.') + '</div>';
+    body.innerHTML = q
+      ? tete + '<div class="mylist-empty">Aucun oiseau ne correspond à « ' + esc($('#myListSearch').value.trim()) + ' ».</div>'
+      : _videHtml({ dessin:'annee', titre:'Ta liste de ' + an + ' commence ici',
+          texte:'Chaque oiseau que tu verras cette année s’ajoutera ici, même ceux que tu connais déjà.',
+          bouton:'＋ Noter mon premier oiseau', action:'annee' });
     return;
   }
   body.innerHTML = tete + vus.map(({ e, nom }) => {
@@ -16392,7 +16512,7 @@ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',e=>{
   if(b.dataset.view==='profil') renderProfil();
   if(b.dataset.view==='requests'){ renderRequests(); markSeen('requests'); }
   if(b.dataset.view==='quiz') renderQuizInit();
-  if(b.dataset.view==='pokedex') renderPokedex();
+  if(b.dataset.view==='pokedex'){ renderPokedex(); _accueilBirdydexVu(); }
   if(b.dataset.view==='pokedex' || b.dataset.view==='load') _anneeProposeChoix();
   if(b.dataset.view==='arbre') renderArbre();
   if(b.dataset.view==='map'){
@@ -24584,6 +24704,20 @@ function _pkdxVue(r, cc, zone){
   return { tier: v > 0 ? annualFreqToTier(v) : 10, val: v, cat: catZone, absente: !(v > 0) };
 }
 function _pkdxSaveFilters(){ try{ localStorage.setItem('mb-pkdx-filters', JSON.stringify(_pkdxFilters)); }catch(_){} }
+// « Effacer les filtres » de l'écran vide (qg#123) : recherche, famille, vues / non observées,
+// rareté et statuts. Le pays, la zone et le tri restent : ce sont des choix, pas des filtres.
+function _pkdxEffacerFiltres(){
+  _pkdxFilters.search = ''; _pkdxFilters.family = ''; _pkdxFilters.owned = '';
+  _pkdxTierExcl = new Set(); _pkdxCatSelected = new Set();
+  _pkdxSaveFilters();
+  try{
+    localStorage.setItem('mb-pkdx-tier-excl', '[]');
+    localStorage.setItem('mb-pkdx-cat-selected', '[]');
+  }catch(_){}
+  const s = $('#pkdxSearch'); if(s) s.value = '';
+  const f = $('#pkdxFamily .cp-btn-label'); if(f) f.textContent = 'Toutes familles';
+  _pkdxRender();
+}
 // Les lignes que la grille du Birdydex garde, avant le filtre par zone (_pkdxGardeZone).
 // La grille ET les comptes de ses fenetres de choix (famille, milieu, vues) passent par ici :
 // les fenetres avaient leur propre copie de ces filtres, qui avait derive - elle comptait les
@@ -27198,7 +27332,7 @@ function _pcStats(){
 }
 // Le meme controle sert a la copie du compte, qui arrive d'un autre appareil.
 function _pcStatsDe(s){
-  const st = { esp: {}, conf: {}, entendus: [], serie: {} };
+  const st = { esp: {}, conf: {}, entendus: [], serie: {}, jours: {}, joursRecord: 0 };
   if(!s || typeof s !== 'object') return st;
   const nombre = n => Number.isFinite(n) && n >= 0;
   if(s.esp && typeof s.esp === 'object') for(const [sci, e] of Object.entries(s.esp)){
@@ -27211,6 +27345,10 @@ function _pcStatsDe(s){
   if(s.serie && typeof s.serie === 'object') for(const [sci, e] of Object.entries(s.serie)){
     if(Array.isArray(e) && e.length === 2 && nombre(e[0]) && nombre(e[1])) st.serie[sci] = e;
   }
+  if(s.jours && typeof s.jours === 'object') for(const [j, n] of Object.entries(s.jours)){
+    if(/^\d{4}-\d{2}-\d{2}$/.test(j) && nombre(n)) st.jours[j] = n;
+  }
+  if(nombre(s.joursRecord)) st.joursRecord = s.joursRecord;
   // Les reponses d'avant les paliers n'ont pas garde leur ordre : on ne connait la serie que d'un
   // oiseau jamais rate, ou elle vaut toutes ses reponses. Les autres partent de zero.
   for(const [sci, [vus, rates]] of Object.entries(st.esp)) if(!st.serie[sci] && !rates) st.serie[sci] = [vus, vus];
@@ -27282,7 +27420,10 @@ function _pcFusion(a, b){
   }
   for(const c of new Set([...Object.keys(ra.conf), ...Object.keys(rb.conf)])) conf[c] = max(ra.conf[c], rb.conf[c]);
   const entendus = [...new Set([...ra.entendus, ...rb.entendus])].sort();
-  return { parcours, reponses: { esp, conf, entendus, serie } };
+  const jours = {};
+  for(const j of new Set([...Object.keys(ra.jours), ...Object.keys(rb.jours)])) jours[j] = max(ra.jours[j], rb.jours[j]);
+  const joursRecord = Math.max(ra.joursRecord, rb.joursRecord, _pcJoursPlusLongue(jours));
+  return { parcours, reponses: { esp, conf, entendus, serie, jours, joursRecord } };
 }
 // Pour comparer deux etats sans dependre de l'ordre des cles : sans cela, chaque demarrage
 // verrait une difference et reecrirait la fiche pour rien.
@@ -27290,7 +27431,7 @@ function _pcSyncCanon(e){
   if(!e) return '';
   const trie = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
   const r = e.reponses;
-  return JSON.stringify([trie(e.parcours), trie(r.esp), trie(r.conf), [...r.entendus].sort(), trie(r.serie)]);
+  return JSON.stringify([trie(e.parcours), trie(r.esp), trie(r.conf), [...r.entendus].sort(), trie(r.serie), trie(r.jours || {}), r.joursRecord || 0]);
 }
 function _pcSyncEcrireLocal(e){
   try{
@@ -27351,11 +27492,76 @@ function _pcSyncOuvrir(){
   try{ _pcSync.unsub = onSnapshot(_pcSyncDoc(), _pcSyncRecevoir, () => {}); }catch(_){}
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && _pcSync.sale) _pcSyncEnvoyer(); });
+// ---- La serie de jours (qg#118, piste A choisie par Mathis le 2026-12-15) ----
+// Revenir le lendemain, comme Duolingo, sans rien a acheter ni rappel (le site n'a pas de
+// serveur pour en envoyer). Un jour compte des qu'on a repondu a PC_JOUR_QUESTIONS questions,
+// dans n'importe quel mode, ou fini une etape. Un jour manque remet la serie a zero.
+// Gardee dans les reponses du quiz (champ jours : date locale -> nombre de reponses), donc
+// recopiee dans quizProgress avec elles : aucune lecture ni ecriture Firestore de plus, et les
+// regles n'ont pas a changer (elles n'acceptent que parcours, reponses, maj).
+const PC_JOUR_QUESTIONS = 10;
+const PC_JOURS_GARDES = 120;   // au-dela, seul le record se souvient
+const _pcJourCle = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const _pcJourDecale = (n, d = new Date()) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; };
+const _pcJourValide = (jours, cle) => (jours[cle] || 0) >= PC_JOUR_QUESTIONS;
+function _pcJoursPlusLongue(jours){
+  const ok = Object.keys(jours).filter(j => _pcJourValide(jours, j)).sort();
+  let meilleure = 0, cours = 0, avant = null;
+  for(const j of ok){
+    const [a, m, d] = j.split('-').map(Number), t = new Date(a, m - 1, d);
+    cours = avant && _pcJourCle(_pcJourDecale(1, avant)) === j ? cours + 1 : 1;
+    meilleure = Math.max(meilleure, cours); avant = t;
+  }
+  return meilleure;
+}
+// n reponses de plus aujourd'hui ; n = Infinity pour une etape finie (le jour est gagne).
+function _pcJoursAjouter(st, n){
+  const cle = _pcJourCle();
+  st.jours[cle] = Number.isFinite(n) ? (st.jours[cle] || 0) + n : Math.max(st.jours[cle] || 0, PC_JOUR_QUESTIONS);
+  const cles = Object.keys(st.jours).sort();
+  for(const j of cles.slice(0, Math.max(0, cles.length - PC_JOURS_GARDES))) delete st.jours[j];
+  st.joursRecord = Math.max(st.joursRecord || 0, _pcSerieJours(st).n);
+}
+// La serie en cours : n jours d'affilee jusqu'a aujourd'hui, ou jusqu'a hier si aujourd'hui
+// n'est pas encore gagne (elle tient jusqu'a minuit).
+function _pcSerieJours(st = _pcStats()){
+  const auj = _pcJourValide(st.jours, _pcJourCle());
+  let n = 0, k = auj ? 0 : -1;
+  while(_pcJourValide(st.jours, _pcJourCle(_pcJourDecale(k)))){ n++; k--; }
+  return { n, auj, faites: st.jours[_pcJourCle()] || 0, record: Math.max(st.joursRecord || 0, n) };
+}
+function _pcEtapeFinieJour(){ const st = _pcStats(); _pcJoursAjouter(st, Infinity); _pcGarderStats(st); }
+const _pcJoursTxt = n => `${n} ${n > 1 ? 'jours' : 'jour'} d'affilée`;
+const _pcRang = n => n === 1 ? '1er' : n + 'e';
+function _pcSerieSectionHTML(){
+  const st = _pcStats(), S = _pcSerieJours(st);
+  const reste = Math.max(1, PC_JOUR_QUESTIONS - S.faites);
+  const phrase = S.auj ? `Journée gagnée. Reviens demain pour le ${_pcRang(S.n + 1)} jour.`
+    : S.n ? `Finis une étape ou réponds à ${reste} question${reste > 1 ? 's' : ''} aujourd'hui pour passer à ${S.n + 1}.`
+    : `Finis une étape ou réponds à ${reste} question${reste > 1 ? 's' : ''} aujourd'hui pour commencer ta série.`;
+  // La semaine du lundi au dimanche : coche les jours gagnes, cercle aujourd'hui.
+  const auj = new Date(), lundi = _pcJourDecale(-((auj.getDay() + 6) % 7), auj);
+  const ronds = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => {
+    const d = _pcJourDecale(i, lundi), cle = _pcJourCle(d), ok = _pcJourValide(st.jours, cle);
+    const ici = cle === _pcJourCle(auj);
+    const nom = d.toLocaleDateString('fr-FR', { weekday: 'long' });
+    return `<li class="pc-jour${ok ? ' ok' : ''}${ici ? ' ici' : ''}" aria-label="${nom} : ${ok ? 'gagné' : ici ? 'aujourd\'hui' : 'pas joué'}"><i aria-hidden="true">${ok ? PC_ICO.ok : ''}</i><span aria-hidden="true">${l}</span></li>`;
+  }).join('');
+  return `<section class="pc-bloc pc-serie" aria-labelledby="pcSerieTitre">
+    <div class="pc-serie-tete">
+      <h3 class="pc-serie-titre" id="pcSerieTitre"><b>${S.n}</b> ${S.n > 1 ? 'jours' : 'jour'} d'affilée</h3>
+      ${S.record ? `<span class="pc-serie-record">record : ${S.record}</span>` : ''}
+    </div>
+    <ol class="pc-semaine" aria-label="Cette semaine">${ronds}</ol>
+    <p class="pc-serie-phrase">${phrase}</p>
+  </section>`;
+}
 // Rend le palier gagne par cette reponse, ou 0. compte : la reponse a ete donnee sans aide
 // (_pcQuestionCompte) ; sinon la reponse va dans la reussite et les confusions, mais
 // la serie ne bouge ni dans un sens ni dans l'autre.
 function _pcNoterReponse(cible, juste, choisi, compte){
   const st = _pcStats(), e = st.esp[cible] || [0, 0];
+  _pcJoursAjouter(st, 1);
   e[0]++; if(!juste) e[1]++;
   st.esp[cible] = e;
   if(!juste && choisi){ const c = cible + '|' + choisi; st.conf[c] = (st.conf[c] || 0) + 1; }
@@ -28136,6 +28342,7 @@ function _pcRenderListe(box){
       <span class="pc-ligne-vide" aria-hidden="true">-</span>
     </div>`).join('');
   box.innerHTML = `<div class="pc-accueil">
+    ${_pcSerieSectionHTML()}
     ${_pcEntrSectionHTML()}
     ${_pcSurvieOuverte() ? _pcSurvieSectionHTML() : ''}
     ${_pcOiseauxSectionHTML()}
@@ -28451,11 +28658,13 @@ function _pcQuestion(){
   _pcHistArreter();
   const q = p.questions[p.cur], total = p.questions.length;
   p.repondu = false;
-  const libelle = p.kind === 'entr' ? `${esc(PC_ENTR_MODES[p.mode].titre)} · manche` : p.kind === 'survie' ? '' : `Étape ${p.etape + 1} · question`;
+  const libelle = p.kind === 'entr' ? `${esc(PC_ENTR_MODES[p.mode].titre)} · manche` : p.kind === 'survie' ? '' : p.enRevue ? 'On revoit tes erreurs ·' : `Étape ${p.etape + 1} · question`;
+  const affilee = !p.kind && !p.enRevue ? `<span class="pc-affilee" id="pcAffilee"${(p.affilee || 0) < 2 ? ' hidden' : ''}>${p.affilee || 0} d'affilée</span>` : '';
+  const sortie = p.enRevue ? `<button type="button" class="btn ghost pc-quitter" data-pc-passer>Passer</button>` : `<button type="button" class="btn ghost pc-quitter" data-pc-retour>Quitter</button>`;
   const tete = p.kind === 'survie' ? `<div class="pc-survie-tete">${_pcSurvieTeteHtml(p)}</div>` : `
     <div class="pc-jeu-tete">
       <span>${libelle} <b>${p.cur + 1}</b> sur ${total}</span>
-      <span class="pc-jeu-droite"><span aria-label="${p.bonnes} bonnes réponses">✓ ${p.bonnes}</span>${_pcHistoriqueHtml(p, p.cur, 'Réécouter', true)}<button type="button" class="btn ghost pc-quitter" data-pc-retour>Quitter</button></span>
+      <span class="pc-jeu-droite">${affilee}<span class="pc-bonnes" aria-label="${p.bonnes} bonnes réponses">✓ ${p.bonnes}</span>${_pcHistoriqueHtml(p, p.cur, 'Réécouter', true)}${sortie}</span>
     </div>
     <div class="pc-segments" aria-hidden="true">${Array.from({ length: total }, (_, k) =>
       `<i class="${p.resultats[k] || (k === p.cur ? 'ici' : '')}"></i>`).join('')}</div>`;
@@ -28608,9 +28817,12 @@ function _pcEcouter(k){
 // la place du bon, ou null (nom ecrit qui n'est celui d'aucun oiseau).
 function _pcCompter(p, q, juste, choisi){
   p.repondu = true;
-  if(juste) p.bonnes++; else if(choisi) p.confusions.push([q.cible, choisi]);
+  if(!p.enRevue){
+    if(juste) p.bonnes++; else if(choisi) p.confusions.push([q.cible, choisi]);
+    if(!p.kind) p.affilee = juste ? (p.affilee || 0) + 1 : 0;
+  }
   p.resultats[p.cur] = juste ? 'ok' : 'ko';
-  const gagne = _pcNoterReponse(q.cible, juste, choisi, _pcQuestionCompte(p, q));
+  const gagne = _pcNoterReponse(q.cible, juste, choisi, !p.enRevue && _pcQuestionCompte(p, q));
   if(gagne) (p.paliers ||= new Map()).set(q.cible, gagne);
   if(p.kind === 'survie') _pcSurvieReponse(p, q, juste, choisi);   // le plus haut l'emporte : ils ne font que monter
   _pcCouperSons();
@@ -28691,9 +28903,25 @@ function _pcVerdict(p, q, juste, sono, debut, fin){
       </div>
       ${sono && _pcAvecSono() ? `<img class="pc-verdict-sono" src="${esc(sono)}" alt="Sonagramme du chant">` : ''}
     </div>`;
-  const ent = box.querySelector('.pc-jeu-droite > span'); if(ent){ ent.textContent = '✓ ' + p.bonnes; ent.setAttribute('aria-label', p.bonnes + ' bonnes réponses'); }
+  const ent = box.querySelector('.pc-jeu-droite > .pc-bonnes'); if(ent){ ent.textContent = '✓ ' + p.bonnes; ent.setAttribute('aria-label', p.bonnes + ' bonnes réponses'); }
   // Le verdict ne se voyait qu'a l'ecran : un lecteur d'ecran n'apprenait pas s'il avait juste.
   annonce(v?.querySelector('.pc-verdict-ligne')?.textContent.trim());
+  // Dans une etape, la suite attend « Continuer » (qg#118, piste B choisie par Mathis le
+  // 2026-12-15) : on ecoute et on lit le sonagramme a son rythme. Entree le presse, le focus y
+  // etant. L'entrainement et la survie gardent la pause ci-dessous.
+  if(!p.kind){
+    const aff = box.querySelector('#pcAffilee');
+    if(aff){ aff.hidden = p.affilee < 2; aff.textContent = p.affilee + " d'affilée"; }
+    const vd = v?.querySelector('.pc-verdict');
+    if(vd){
+      vd.classList.add('avec-suite');
+      vd.querySelector('.pc-verdict-ligne').insertAdjacentHTML('afterend',
+        `<div class="pc-suite">${!juste && !p.enRevue ? '<p class="pc-suite-note">Cet oiseau reviendra à la fin de l\'étape.</p>' : ''}<button type="button" class="btn pc-continuer" data-pc-suite>Continuer</button></div>`);
+      vd.querySelector('[data-pc-suite]').focus({ preventScroll: true });
+      _pcMontrerAuDessusDesBarres(vd.querySelector('.pc-suite'));
+    }
+    return;
+  }
   // Plus de bouton « Suivante » ni « Réécouter » : la question suivante arrive seule apres une
   // courte pause, le temps de voir le verdict (demande de Mathis le 2026-10-16). Si la partie a
   // ete quittee entre-temps, on ne fait rien.
@@ -28703,6 +28931,40 @@ function _pcVerdict(p, q, juste, sono, debut, fin){
     p.cur++;
     if(p.cur >= p.questions.length) _pcFin(); else _pcQuestion();
   }, PC_PAUSE_SUITE_MS);
+}
+// Au telephone, la barre d'onglets (et le bandeau de la demo) couvrent le bas de l'ecran :
+// scrollIntoView y posait « Continuer » dessous (vu a l'essai du 2026-12-15).
+function _pcMontrerAuDessusDesBarres(el){
+  if(!el) return;
+  let limite = innerHeight;
+  for(const b of document.querySelectorAll('.barre-bas, #demoBandeau')){
+    if(!b.getClientRects().length) continue;
+    const r = b.getBoundingClientRect();
+    if(r.top > innerHeight / 2) limite = Math.min(limite, r.top);
+  }
+  const bas = el.getBoundingClientRect().bottom;
+  if(bas > limite - 12) scrollBy(0, bas - limite + 12);
+}
+// La question suivante d'une etape. Apres la derniere, les questions ratees reviennent une
+// fois, dans un autre ordre, sans changer la note (le score est enregistre avant, pour qu'un
+// changement d'onglet pendant la revue ne le perde pas) ; « Passer » mene au bilan.
+function _pcSuite(){
+  const p = _pc.partie; if(!p || !p.repondu || p.kind) return;
+  p.cur++;
+  if(p.cur < p.questions.length){ _pcQuestion(); return; }
+  if(!p.enRevue){
+    const ratees = p.questions.filter((_, k) => p.resultats[k] === 'ko');
+    if(ratees.length){
+      _pcEnregistrerScore(p.P, p.etape, p.bonnes);
+      p.principal = { questions: p.questions, resultats: p.resultats };
+      p.questions = _pcMelanger(ratees.map(q => ({ cible: q.cible, type: q.type })));
+      p.resultats = []; p.cur = 0; p.enRevue = true;
+      _pcQuestion();
+      annonce(`On revoit tes ${ratees.length > 1 ? ratees.length + ' erreurs' : 'erreur'}. Elles ne changent pas ta note.`);
+      return;
+    }
+  }
+  _pcFin();
 }
 // Confusions regroupees : « Pouillot veloce : tu as repondu Mesange charbonniere (2 fois) ».
 // Tournure sans accord : « prise pour » ne collait pas aux noms masculins.
@@ -28721,8 +28983,11 @@ function _pcFin(){
   // L'entrainement n'ecrit jamais dans le parcours : ni score, ni etoiles, ni etape ouverte.
   if(p.kind === 'entr'){ _pcEntrFin(box, p); return; }
   if(p.kind === 'survie'){ _pcSurvieFin(box, p); return; }
+  if(p.principal){ p.questions = p.principal.questions; p.resultats = p.principal.resultats; p.principal = null; p.enRevue = false; }
   const et = p.P.etapes, e = et[p.etape];
   _pcEnregistrerScore(p.P, p.etape, p.bonnes);
+  _pcEtapeFinieJour();
+  const SJ = _pcSerieJours();
   const ok = p.bonnes >= _pcSeuil(e);
   // Les etoiles de CETTE partie, pas la meilleure : on voit ce qu'on vient de gagner. Le chemin,
   // lui, garde la meilleure.
@@ -28736,6 +29001,7 @@ function _pcFin(){
     <div class="pc-fin-etoiles" role="img" aria-label="${nb} étoile${nb > 1 ? 's' : ''} sur ${PC_ETOILES_MAX}">${_pcEtoilesHTML(nb)}</div>
     <div class="pc-fin-score">${p.bonnes}/${e.q}</div>
     <p class="pc-meta">${ok ? (p.etape + 1 < et.length ? 'L\'étape suivante est ouverte.' : 'Tu as fini le parcours.') : `Il faut ${_pcSeuil(e)} bonnes réponses pour passer.`}</p>
+    <p class="pc-fin-serie"><b>${_pcJoursTxt(SJ.n)}</b> · Reviens demain pour le ${_pcRang(SJ.n + 1)} jour.</p>
     ${_pcGainsHtml(p)}
     ${_pcBilanHtml(p)}
     ${lignes ? `<p class="pc-meta">Tes confusions :</p><ul class="pc-confusions">${lignes}</ul>` : ''}
@@ -28760,6 +29026,8 @@ document.addEventListener('click', e => {
   const jouer = e.target.closest('[data-pc-jouer]'); if(jouer){ _pcLancer(+jouer.dataset.pcJouer); return; }
   const retour = e.target.closest('[data-pc-retour]'); if(retour){ _pcLibererSons(); if(_pc.partie?.kind === 'survie') _pcSurvieEnvoyer(); _pc.partie = null; _parcoursRender(); return; }
   const ecoute = e.target.closest('[data-pc-ecoute]'); if(ecoute){ _pcEcouter(+ecoute.dataset.pcEcoute); return; }
+  if(e.target.closest('[data-pc-suite]')){ _pcSuite(); return; }
+  if(e.target.closest('[data-pc-passer]')){ _pcLibererSons(); _pcFin(); return; }
   // Entrainement
   const entr = e.target.closest('[data-pc-entr]'); if(entr){ _pc.vue = 'entr'; _pc.mode = entr.dataset.pcEntr; _parcoursRender(); document.querySelector('#pcParcours .pc-retour')?.focus(); return; }
   const jeton = e.target.closest('[data-pc-jeton]'); if(jeton){

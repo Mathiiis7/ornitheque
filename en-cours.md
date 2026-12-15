@@ -1,4 +1,21 @@
-# Où on en est (2026-12-10)
+# Où on en est (2026-12-15)
+
+## Tickets Inspicado qg#118, 121, 123 : faits et en ligne (v1127, 15/12)
+- Maquettes : `notes-privees/maquettes/quiz-duolingo/`, `premier-lancement/`, `ecrans-vides/`.
+- **Quiz (A + B)** : carte « N jours d'affilée » en haut du Quiz (record, ronds L à D, phrase). Un jour compte à
+  10 réponses, n'importe quel mode, ou une étape finie. Gardée dans le JSON `reponses` (champs `jours`, `joursRecord`),
+  donc synchronisée par `quizProgress` sans changer les règles Firestore (elles n'acceptent que parcours, reponses, maj).
+  Dans une étape de parcours : bandeau + « Continuer » (Entrée), « N d'affilée », erreurs reposées à la fin
+  (« Passer »), sans changer la note ni les paliers. Entraînement et Survie gardent la pause automatique.
+- **Accueil (A)** : carte « Bienvenue dans la ligue », 3 étapes (prénom, liste, Birdydex). Le tour du site n'est plus
+  ouvert d'office au premier dépôt. Devenus inutiles, laissés en place : `GUIDE_ACCUEIL_DEPOT` et le paramètre
+  `apresDepot` de `guideOuvre`. Le bouton « Charger ma liste » d'un non-membre n'est plus en couleur pleine (doublon
+  avec le bouton de la carte).
+- **Écrans vides (A)** : `_videHtml` + `VIDE_DESSINS` (année, profil, classement, fil, photos, filtres).
+- Inspicado : vérification anti-robot après quelques pages, pas passée. Goodnotes jamais vu.
+- Tickets 57 et 65 : lus, laissés ouverts.
+
+# Avant (2026-12-10)
 
 ## Liste de l'année : en ligne (v1123 à v1125, 10/12)
 - Maquettes : `notes-privees/maquettes-annee/index.html`. Choix de Mathis : 1-C (question à chaque visite sur Ma liste

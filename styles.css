@@ -357,13 +357,31 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .ml-ic svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   .ml-box-danger .ml-ic { background:color-mix(in srgb, #c0392b 10%, var(--surface)); color:#c0392b; }
   .ml-box-danger:hover { color:#c0392b; }
-  /* Qui arrive n'a que « Charger ma liste » : elle doit sauter aux yeux, en couleur pleine */
+  /* Qui arrive n'a que « Charger ma liste ». Elle était en couleur pleine pour sauter aux yeux ;
+     depuis la carte d'accueil (qg#121, 2026-12-15), c'est le bouton de son étape 2 qui le fait, et
+     deux gros boutons verts pour la même chose se faisaient concurrence au téléphone. */
   #leaguebar:not(.est-membre) .ml-membre { display:none; }
   #leaguebar:not(.est-membre) .ml-boxes { grid-template-columns:minmax(0,320px); }
-  #leaguebar:not(.est-membre) .ml-box-charger { background:var(--accent); border-color:var(--accent); color:var(--sur-accent); font-size:16px; padding:14px 16px; }
-  #leaguebar:not(.est-membre) .ml-box-charger .ml-ic { background:color-mix(in srgb, #fff 18%, transparent); color:#fff; }
-  #leaguebar:not(.est-membre) .ml-box-charger:hover { filter:brightness(1.06); }
-  .ml-accueil { margin:4px 0 0; color:var(--ink-2); font-size:15px; }
+  /* Accueil d'un nouveau venu (qg#121, 2026-12-15) : trois étapes cochées, tenues par _accueilMaj(). */
+  .acc { border:1px solid var(--line-2); border-radius:12px; background:var(--surface); padding:14px 16px 6px; margin-top:12px; max-width:560px; }
+  .acc[hidden] { display:none; }
+  .acc-tete { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+  .acc-tete .bloc-titre { margin:0; }
+  .acc-compte { font-size:14px; color:var(--ink-3); white-space:nowrap; }
+  .acc-jauge { height:8px; border-radius:99px; background:var(--surface-3); overflow:hidden; margin:10px 0 4px; }
+  .acc-jauge i { display:block; height:100%; width:0; background:var(--accent); border-radius:99px; transition:width .3s; }
+  .acc-liste { list-style:none; margin:0; padding:0; }
+  .acc-liste li { display:grid; grid-template-columns:28px 1fr auto; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
+  .acc-liste li:first-child { border-top:0; }
+  .acc-num { width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:800; background:var(--surface-3); color:var(--ink-2); }
+  .acc-txt { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .acc-txt b { font-size:15px; font-weight:600; color:var(--ink); }
+  .acc-txt span { font-size:14px; color:var(--ink-3); }
+  .acc-liste li.fait .acc-num { background:var(--accent); color:var(--sur-accent); }
+  .acc-liste li.fait .acc-txt b { color:var(--ink-3); text-decoration:line-through; font-weight:400; }
+  .acc-liste li.fait .acc-txt span { display:none; }
+  .acc-liste li:not(.fait):not(.courante) .acc-txt b { color:var(--ink-2); }
   @media (max-width:700px), (max-height:500px) and (orientation:landscape) and (pointer:coarse){
     .ml-boxes { grid-template-columns:repeat(2, minmax(0,1fr)); }
   }
@@ -1745,6 +1763,20 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .pc-boite-txt { display:flex; flex-direction:column; min-width:0; }
   .pc-boite-desc { font-size:14px; font-weight:400; color:var(--ink-3); }
   .pc-boite-ferme { cursor:default; color:var(--ink-3); }
+  /* Série de jours (qg#118, piste A, maquette notes-privees/maquettes/quiz-duolingo/) */
+  .pc-serie { padding:14px 16px; border:1px solid var(--line-2); border-radius:12px; background:var(--surface); }
+  .pc-serie-tete { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  .pc-serie-titre { margin:0; font:600 16px var(--sans); color:var(--ink); }
+  .pc-serie-titre b { font:700 30px/1 var(--titre); margin-right:4px; }
+  .pc-serie-record { font-size:14px; color:var(--ink-3); white-space:nowrap; }
+  .pc-semaine { list-style:none; display:flex; gap:8px; margin:12px 0 0; padding:0; }
+  .pc-jour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:14px; color:var(--ink-3); }
+  .pc-jour i { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; border:2px solid var(--line-2); box-sizing:border-box; }
+  .pc-jour.ok i { background:var(--pc-ok); border-color:var(--pc-ok); color:#fff; }
+  .pc-jour i svg { width:16px; height:16px; }
+  .pc-jour.ici { color:var(--ink); font-weight:700; }
+  .pc-jour.ici:not(.ok) i { border-color:var(--ink-2); border-style:dashed; }
+  .pc-serie-phrase { margin:10px 0 0; font-size:14px; color:var(--ink-2); }
   .pc-boite-ferme:hover { background:var(--surface); }
   .pc-boite-ferme .ml-ic { filter:grayscale(1); opacity:.6; }
   /* Les parcours en lignes, comme le tableau des especes de Ma liste */
@@ -1925,6 +1957,23 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   /* Hauteur fixe (2026-10-18) : avec max-height, elle suivait la longueur de l'enregistrement,
      l'image de xeno-canto faisant 475 px de haut quelle que soit sa largeur. */
   .pc-verdict-sono { display:block; width:100%; height:90px; object-fit:cover; object-position:left center; margin-top:10px; border-radius:8px; opacity:.85; }
+  /* Rythme d'une étape (qg#118, piste B) : le verdict devient un bandeau qui attend « Continuer ». */
+  .pc-verdict.avec-suite { padding:12px 14px; border-radius:12px; border:2px solid var(--pc-ok); background:color-mix(in srgb, var(--pc-ok) 10%, var(--surface)); }
+  .pc-verdict.avec-suite.wrong { border-color:var(--pc-ko); background:color-mix(in srgb, var(--pc-ko) 10%, var(--surface)); }
+  .pc-suite { display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-top:10px; flex-wrap:wrap; }
+  .pc-suite-note { margin:0 auto 0 0; font-size:14px; color:var(--ink-2); }
+  .pc-continuer { min-width:140px; }
+  .pc-affilee { font-weight:700; color:var(--pc-ok); white-space:nowrap; }
+  .pc-bonnes { white-space:nowrap; }
+  .pc-continuer { justify-content:center; text-align:center; }
+  /* Au téléphone, « N d'affilée » ne tient plus sur la ligne de l'entête : le libellé prend sa
+     ligne, les compteurs et Quitter passent dessous, à droite (essai du 2026-12-15, 375 px). */
+  @media (max-width:700px){
+    .pc-continuer { flex:1 1 100%; }
+    .pc-jeu-tete { flex-wrap:wrap; row-gap:6px; }
+    .pc-jeu-tete > span:first-child { flex:1 1 100%; }
+    .pc-jeu-droite { margin-left:auto; }
+  }
   /* Classe à part (2026-10-23) : sous le nom .pc-oiseau, elle prenait le flex des cases de la
      liste des oiseaux, écrites plus bas, et le nom partait à droite de la photo. */
   .pc-q-oiseau { text-align:center; margin-bottom:14px; }
@@ -1941,6 +1990,8 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .pc-choisir { padding:7px 14px; }
   .pc-fin { text-align:center; padding:12px 0; }
   .pc-fin-score { font:700 44px/1.1 var(--titre); margin:8px 0 4px; }
+  .pc-fin-serie { margin:12px auto 0; font-size:15px; color:var(--ink-2); }
+  .pc-fin-serie b { color:var(--ink); }
   /* Etoiles de fin d'etape : les pleines arrivent l'une apres l'autre. Sans animation
      (prefers-reduced-motion), elles s'affichent posees. */
   .pc-fin-etoiles { margin:14px 0 0; }
@@ -4177,6 +4228,14 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .leaflet-container { font-family:var(--sans); }
   code, kbd { font-family:var(--mono); }
   .seg button { padding:5px 11px; }
+  /* Écran vide (qg#123, 2026-12-15) : un dessin au trait gris, ce qui apparaîtra ici, un bouton.
+     Fabriqué par _videHtml() dans app.js : liste de l'année, Profil, Classement, Fil, Photos, Birdydex. */
+  .vide-etat { text-align:center; padding:28px 16px 24px; }
+  .vide-dessin { width:56px; height:56px; fill:none; stroke:var(--ink-3); stroke-width:1.3;
+    stroke-linecap:round; stroke-linejoin:round; opacity:.7; display:block; margin:0 auto 12px; }
+  .vide-titre { font-family:var(--titre); font-size:18px; font-weight:600; color:var(--ink); margin:0 0 6px; }
+  .vide-texte { font-size:15px; color:var(--ink-2); line-height:1.5; max-width:340px; margin:0 auto 16px; }
+  .vide-etat .vide-bouton { margin:0 auto; }
   /* Les contrôles de filtre ont tous la même hauteur : 34 px écrits (de 27 à 34 avant). */
   .seg, .filt-sel, .cp-btn, .whochip, .person-chip, .qz-mode {
     min-height:34px; box-sizing:border-box; }

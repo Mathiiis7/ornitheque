@@ -133,11 +133,11 @@
 <!-- Preload le module principal : le browser commence le fetch de app.js des le premier
      scan du <head>, en parallele du parsing HTML, au lieu d'attendre le <script> tout en
      bas (~1000 lignes plus loin). Gain ~200-400ms sur 3G/4G. -->
-<link rel="modulepreload" href="app.js?v=698">
+<link rel="modulepreload" href="app.js?v=699">
 <!-- Preload aussi le CSS principal (deja bloquant mais explicite ici). Il porte le MEME ?v= qu'app.js :
      sans numero, GitHub Pages le laisse 10 min en cache (max-age=600) et un telephone a garde l'ancien CSS
      avec le nouvel app.js - panneau de la Carte invisible (Mathis sur iPhone, 2026-11-07). -->
-<link rel="preload" href="styles.css?v=698" as="style">
+<link rel="preload" href="styles.css?v=699" as="style">
 <!-- Preconnect anticipe l'ouverture TCP+TLS vers les CDN critiques (Leaflet, Firebase, iNat, xeno-canto). -->
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
@@ -156,7 +156,7 @@
 <!-- Les grappes de la Carte (choix de Mathis, 2026-10-23) : 34 Ko, après Leaflet dont elles ont besoin.
      Leur petite feuille de style (les animations) est réécrite dans styles.css, sans requête de plus. -->
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="" defer></script>
-<link rel="stylesheet" href="styles.css?v=698">
+<link rel="stylesheet" href="styles.css?v=699">
 
 <!-- Etat d'auth : au chargement, on ne sait pas encore si l'utilisateur est connecte.
      data-auth="pending" par defaut -> affiche un splash neutre (pas l'ecran de connexion).
@@ -492,9 +492,23 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
          prenom + retirer et le bloc vert « N especes chargees » ont disparu de la page.
          Les box « membre » ne paraissent qu'avec la classe .est-membre sur #leaguebar, posee
          par applySnapshot() : qui arrive ne voit que l'accueil et « Charger ma liste ». -->
-    <div class="onboarding" id="onboarding" style="display:none;">
-      <h3>Bienvenue dans la Ligue</h3>
-      <p class="ml-accueil">Ajoute ta liste eBird et rejoins la ligue !</p>
+    <!-- Accueil d'un nouveau venu (qg#121, piste A choisie par Mathis le 2026-12-15) : trois étapes
+         cochées au fur et à mesure, chacune ouvre une fenêtre qui existe déjà. Tenu par _accueilMaj()
+         dans app.js ; disparaît une fois le Birdydex ouvert après le premier dépôt. -->
+    <div class="acc" id="onboarding" hidden>
+      <div class="acc-tete"><h3 class="bloc-titre">Bienvenue dans la ligue</h3><span class="acc-compte" id="accCompte"></span></div>
+      <div class="acc-jauge" aria-hidden="true"><i id="accJauge"></i></div>
+      <ol class="acc-liste">
+        <li data-acc="prenom"><span class="acc-num" aria-hidden="true">1</span>
+          <span class="acc-txt"><b>Ton prénom</b><span>Celui que la ligue verra</span></span>
+          <button type="button" class="btn" data-acc-go="prenom">Écrire</button></li>
+        <li data-acc="liste"><span class="acc-num" aria-hidden="true">2</span>
+          <span class="acc-txt"><b>Ta liste d'oiseaux</b><span>Ton fichier eBird, en deux clics</span></span>
+          <button type="button" class="btn" data-acc-go="liste">Charger</button></li>
+        <li data-acc="birdydex"><span class="acc-num" aria-hidden="true">3</span>
+          <span class="acc-txt"><b>Ton Birdydex</b><span>Tes oiseaux, en couleur</span></span>
+          <button type="button" class="btn" data-acc-go="birdydex">Voir</button></li>
+      </ol>
     </div>
     <div class="ml-boxes">
       <button type="button" class="ml-box ml-box-charger" id="mlBoxCharger">
@@ -628,14 +642,8 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
     <section class="panel" style="padding:20px; margin-top:22px;">
       <div class="section-head"><div><h2 class="page-title" id="profilTitre">Mon profil</h2></div></div>
       <div id="profilTete" class="prof-tete" hidden></div>
-      <div id="profilEmpty" class="onboarding" style="margin:6px 0 0;">
-        <h3>Ton profil se construit avec ta liste</h3>
-        <ol>
-          <li>Va sur l'onglet <b>Ma liste</b>.</li>
-          <li>Dépose ta <b>life list eBird</b> (fichier .csv).</li>
-          <li>Reviens ici : dernières coches, pays, familles, progression et records apparaissent.</li>
-        </ol>
-      </div>
+      <!-- Écran vide (qg#123) : rempli par app.js avec _videHtml, comme ceux du Classement et du Birdydex. -->
+      <div id="profilEmpty"></div>
       <div class="profile" id="profile" style="display:none;">
         <h3 class="bloc-titre" style="margin-bottom:10px;">Ta fiche <span class="bloc-titre-note">- visible par tout le groupe</span></h3>
         <div class="prof-favs-edit">
@@ -670,7 +678,10 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
   <!-- Etat vide du classement. Un non-membre ne peut plus lire la liste des membres depuis le
        2026-09-28 : #results reste masque et la page etait entierement blanche. Affiche par
        _renderResultsImpl() quand state.people est vide. -->
-  <p class="help" id="rankingEmpty" hidden style="text-align:center;margin:32px 16px;">Dépose ta liste eBird dans l'onglet « Ma liste » pour rejoindre la ligue et voir le classement.</p>
+  <section class="panel" id="rankingEmpty" hidden style="padding:20px; margin-top:22px;">
+    <div class="section-head"><div><h2 class="page-title">Classement</h2></div></div>
+    <div id="rankingEmptyIn"></div>
+  </section>
   <section id="results">
     <!-- L'explication de chaque tri (et le bareme de la rarete reelle) s'affiche dans une bulle
          au survol de son bouton : decide par Mathis le 2026-10-05, a la place de la phrase sous
@@ -1258,7 +1269,7 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
         </div>
       </div>
       <div id="pkdxGrid" class="pkdx-grid"></div>
-      <div id="pkdxEmpty" class="help" style="text-align:center; padding:30px; display:none;">Aucune espèce ne correspond à ces filtres.</div>
+      <div id="pkdxEmpty" style="display:none;"></div>
     </section>
   </div>
 
@@ -1784,5 +1795,5 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
        leurs donnees s'affichent (docs/carte-donnees.md). -->
 </div>
 
-<script type="module" src="app.js?v=698"></script>
+<script type="module" src="app.js?v=699"></script>
 <div id="demoBandeau">🎬 Démonstration <span>- ligue, membres et listes entièrement inventés. Tout reste dans ton navigateur.</span></div>
