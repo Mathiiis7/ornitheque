@@ -2718,21 +2718,26 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
 
   /* ---- Carte, refonte « direction A » (2026-10-23) ----
      Maquette choisie par Mathis : notes-privees/maquettes/carte/finale.html. Une grande carte à
-     couches, un panneau de zone à onglets à droite, qui passe sous la carte au téléphone (un tiroir
-     posé dessus jusqu'au 2026-11-07). Les commandes d'avant sont rangées dans les onglets, sans changer leur style. */
-  .ct-phrase { font-size:14px; color:var(--ink-3); margin:2px 0 0; }
+     couches, un panneau de zone à droite, qui passe sous la carte au téléphone (un tiroir
+     posé dessus jusqu'au 2026-11-07). */
   .ct-page .map-search { margin:12px 0 0; }
   .ct-page .map-search input { height:34px; padding:0 12px 0 34px; font-size:14px;
     background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b9c97' stroke-width='1.8'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l3.5 3.5'/%3E%3C/svg%3E") no-repeat 11px 50%; }
   .ct-page .map-search-count:empty { display:none; }
-  .ct-couches { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
-  .ct-couche { height:34px; display:inline-flex; align-items:center; gap:7px; padding:0 14px 0 11px; border-radius:17px; border:1px solid var(--line-2); background:var(--surface); color:var(--ink-2); font:600 14px var(--sans); cursor:pointer; white-space:nowrap; }
-  .ct-couche svg { width:16px; height:16px; flex:none; }
-  .ct-couche[aria-pressed="true"] { border-color:var(--accent); color:var(--accent-ink); box-shadow:inset 0 0 0 1px var(--accent); background:color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-  .ct-couche[aria-pressed="false"] svg, .ct-couche[aria-pressed="false"] .ct-pt { opacity:.45; }
-  .ct-couche .ct-pt svg { opacity:1; }
+  /* Trois grandes cases expliquées (maquette B, notes-privees/maquettes/carte-simple/, Mathis, 2026-12-22). */
+  .ct-couches { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-top:12px; }
+  .ct-couche { display:flex; flex-direction:column; gap:3px; padding:11px 14px 12px; border-radius:12px; border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-family:var(--sans); text-align:left; cursor:pointer; }
+  .ct-couche:hover { border-color:var(--accent); }
+  .ct-couche-nom { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:600; }
+  .ct-couche-quoi { font-size:14px; line-height:1.4; color:var(--ink-2); }
+  .ct-couche svg { width:18px; height:18px; flex:none; }
+  .ct-couche[aria-pressed="true"], .ct-puce[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); background:color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+  .ct-couche[aria-pressed="true"] .ct-couche-nom, .ct-puce[aria-pressed="true"] { color:var(--accent-ink); }
   .ct-corps { display:grid; grid-template-columns:minmax(0,1fr) 410px; gap:14px; margin-top:12px; align-items:start; }
   .ct-carte-bloc { min-width:0; }
+  /* Rien à lister encore : la carte prend toute la largeur (_ctMontrePanneau). */
+  .ct-corps.ct-sans-panneau { grid-template-columns:minmax(0,1fr); }
+  .ct-corps.ct-sans-panneau .ct-place-panneau { display:none; }
   /* isolation : Leaflet empile ses calques de 400 à 1 000 ; sans ce cadre, la carte passait par-dessus
      l'entête collant de l'appli (.entete-fixe, 60) en faisant défiler. */
   .ct-carte { position:relative; isolation:isolate; height:640px; border-radius:12px; overflow:hidden; border:1px solid var(--line-2); background:var(--surface-2); }
@@ -2846,7 +2851,6 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .ct-res-RNR { fill:var(--res-RNR); stroke:var(--res-RNR); }
   .ct-res-CDL { fill:var(--res-CDL); stroke:var(--res-CDL); }
   .ct-res.ct-res-p { fill-opacity:0; stroke-dasharray:5 4; }
-  .ct-couche[aria-disabled="true"] { opacity:.45; cursor:not-allowed; }
   .ct-res-sym { fill:color-mix(in srgb, var(--res-RNN) 35%, var(--surface)); stroke:var(--res-RNN); stroke-width:2; }
   .ct-gl.ct-rb .ct-hb-it { margin-top:8px; }
   .ct-rb-liste { max-height:270px; overflow:auto; overscroll-behavior:contain; }
@@ -2924,20 +2928,22 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .ct-rond { width:34px; height:34px; border-radius:9px; border:1px solid var(--line-2); background:var(--surface); color:var(--ink-2); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.08); padding:0; }
   .ct-rond:hover, .ct-puce:hover { color:var(--accent-ink); border-color:var(--accent); }
   /* Le crayon sans pays ouvert (2026-10-29) : grisé, la bulle dit pourquoi. */
-  .ct-rond[aria-disabled="true"] { opacity:.45; cursor:not-allowed; }
-  .ct-rond[aria-disabled="true"]:hover { color:var(--ink-2); border-color:var(--line-2); }
   .ct-rond.on { background:var(--accent); border-color:var(--accent); color:var(--sur-accent); }
   .ct-puce { height:34px; display:inline-flex; align-items:center; gap:7px; padding:0 13px; border-radius:17px; border:1px solid var(--line-2); background:var(--surface); color:var(--ink-2); font:600 14px var(--sans); box-shadow:0 1px 3px rgba(0,0,0,.08); cursor:pointer; white-space:nowrap; }
   .ct-outils { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
   .ct-bas { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+  .ct-bas-boutons { display:flex; flex-wrap:wrap; gap:6px; }
+  .ct-puce[hidden] { display:none; }
   .ct-carte .ct-legende { background:var(--surface); color:var(--ink-2); border:1px solid var(--line-2); border-radius:12px; padding:10px 14px 12px; box-shadow:var(--shadow); min-width:200px; max-height:none; }
   .ct-carte .ct-legende .ml-title { color:var(--ink-3); }
   .ct-carte .ct-legende .ct-leg-paliers { display:grid; grid-template-columns:auto auto; grid-auto-flow:column; grid-template-rows:repeat(5, auto); column-gap:14px; }
   .ct-carte .ct-legende > .ml-row { display:inline-flex; margin-right:12px; }
   .ct-carte .ct-legende .ml-title:not(:first-child) { margin-top:10px; }
   .ct-carte .ct-legende[hidden] { display:none; }
-  .ct-bulle { position:absolute; z-index:500; top:10px; left:54px; right:130px; display:flex; justify-content:center; pointer-events:none; }
-  .ct-bulle span { background:var(--surface); border:1px solid var(--line-2); border-radius:17px; padding:6px 14px; font-size:14px; color:var(--ink-2); box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  .ct-bulle { position:absolute; z-index:500; top:10px; left:60px; right:60px; display:flex; justify-content:center; pointer-events:none; }
+  .ct-bulle > div { display:flex; flex-wrap:wrap; justify-content:center; column-gap:8px; background:var(--surface); border:1px solid var(--line-2); border-radius:17px; padding:6px 16px; font-size:15px; font-weight:600; text-align:center; color:var(--ink); box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  .ct-bulle button { pointer-events:auto; background:none; border:0; padding:0; font:inherit; font-weight:400; color:var(--accent-ink); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+  .ct-bulle button[hidden] { display:none; }
   .ct-bulle[hidden] { display:none; }
   /* Le panneau de zone */
   .ct-zone { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px 16px; height:640px; display:flex; flex-direction:column; min-height:0; }
@@ -2993,13 +2999,7 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   /* Un jour ouvert dans la bulle : la liste des espèces raccourcit, sinon la bulle dépassait la carte (684 px pour
      679 au téléphone, 582 pour 542 à l'ordinateur), mesuré le 2026-11-13 (outils/verif/_essai-meteo.mjs). */
   .ct-gl:has(.meteo-col[aria-expanded="true"]) .ct-gl-liste { max-height:150px; }
-  .ct-onglets { display:flex; gap:20px; border-bottom:1px solid var(--line); margin:10px 0 0; }
-  .ct-onglets button { background:none; border:0; padding:7px 0 9px; font:400 15px var(--sans); color:var(--ink-2); cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
-  .ct-onglets button[aria-selected="true"] { color:var(--accent-ink); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
-  .ct-nb { font-size:12px; font-weight:700; background:var(--surface-2); color:var(--ink-2); border-radius:9px; padding:0 6px; line-height:18px; }
-  .ct-nb:empty { display:none; }
-  .ct-onglets button[aria-selected="true"] .ct-nb { background:color-mix(in srgb, var(--accent) 14%, var(--surface)); color:var(--accent-ink); }
-  .ct-contenu { flex:1; overflow:auto; min-height:0; margin:0 -16px; padding:0 16px; overscroll-behavior:contain; }
+  .ct-contenu { flex:1; overflow:auto; min-height:0; margin:8px -16px 0; padding:0 16px; overscroll-behavior:contain; }
   .ct-volet[hidden] { display:none; }
   .ct-volet .map-controls { margin:12px 0 8px; }
   .ct-volet .map-count { margin-left:0; flex-basis:100%; font-size:14px; }
@@ -3136,13 +3136,11 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .ct-plus { display:block; width:100%; margin:10px 0 0; padding:7px 12px; min-height:34px; border:1px solid var(--line-2); border-radius:9px; background:var(--surface); color:var(--accent-ink); font:600 14px var(--sans); cursor:pointer; }
   .ct-plus:hover { border-color:var(--accent); }
   .ct-mention { font-size:14px; color:var(--ink-3); border-top:1px solid var(--line); padding-top:9px; margin:14px 0 0; line-height:1.45; }
+  .ct-mention:empty { display:none; }
   .ct-mention a { color:var(--accent-ink); }
   .ct-vide { border:1px dashed var(--line-2); border-radius:12px; padding:18px 16px; text-align:center; font-size:14px; color:var(--ink-3); margin-top:14px; }
   .ct-vide b { display:block; color:var(--ink); font-size:15px; margin-bottom:4px; }
   /* Couche éteinte : le volet ne montre que l'invitation à l'afficher (2026-10-28). */
-  .ct-volet-eteint > :not(.ct-eteinte) { display:none !important; }
-  .ct-volet:not(.ct-volet-eteint) > .ct-eteinte { display:none; }
-  .ct-eteinte-btn { margin:12px auto 0; }
   .ct-petit { font-size:13px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--ink-3); margin:14px 0 2px; }
   .ct-compte { font-size:14px; color:var(--ink-3); margin:8px 0 2px; }
   .ct-compte b { color:var(--ink); }
@@ -3191,17 +3189,14 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
      sur elle et se refermait mal, « pas trop utilisable » sur iPhone (Mathis). La carte garde sa hauteur. */
   @media (max-width:900px) {
     .ct-corps { display:block; margin-top:8px; }
-    /* À la ligne depuis la quatrième pastille (Réserves, 2026-10-29) : en rangée qui défile, elle restait
-       entière hors de l'écran (76 à 130 px de trop de 414 à 360 px de large), et Hotspots coupé. */
-    .ct-couches { padding-top:8px; }
-    .ct-couche { flex:none; }
     /* La carte prend presque tout l'écran : 100svh se lit avant le zoom 0,85 du corps, d'où la
        division ; il reste la rangée des couches au-dessus quand on fait défiler jusqu'à elle.
        svh et non dvh : dvh suit la barre d'adresse de Safari, qui se replie et revient pendant le
        défilement ; le cadre changeait de hauteur et la carte sautait puis se remettait (Mathis sur
        iPhone, 2026-11-07). svh est la hauteur barre affichée : elle ne bouge plus. */
     .ct-carte { height:calc(100svh / 0.85 - 130px); min-height:420px; }
-    .ct-bulle { display:none; }
+    /* À droite des boutons + et -, plus larges au doigt. */
+    .ct-bulle { left:72px; right:12px; }
     /* La hauteur fixe et la liste qui défile dans son cadre, c'est l'ordinateur : ici la page défile. */
     .ct-place-panneau { margin-top:12px; }
     .ct-zone { height:auto; padding:12px 14px 14px; }
@@ -3209,7 +3204,12 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
     .ct-zone-nom { font-size:19px; }
     .ct-carte .ct-legende { min-width:0; }
   }
-  @media (max-width:560px) { .ct-phrase { display:none; } }
+  /* Téléphone : les trois cases l'une sous l'autre. */
+  @media (max-width:700px) {
+    .ct-couches { grid-template-columns:1fr; gap:6px; margin-top:8px; }
+    .ct-couche { padding:8px 12px 9px; gap:1px; }
+    .ct-couche-quoi { line-height:1.3; }
+  }
   .ex-empty { padding:12px; color:var(--ink-3); font-size:13px; text-align:center; }
   .ex-error { padding:12px; color:#c33; font-size:13px; }
   .map-el .leaflet-container { font:inherit; }
@@ -4420,10 +4420,12 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
     .prof-fav-chip { padding:0 0 0 14px; }
     .prof-fav-chip button { width:52px; height:52px; font-size:22px; }
     .prof-id-act .btn { min-height:52px; }
-    /* Carte (refonte du 2026-10-23) : couches, boutons posés sur la carte, onglets du panneau. */
-    .ct-couche, .ct-puce { height:52px; border-radius:26px; padding:0 16px 0 13px; }
+    /* Carte (refonte du 2026-10-23) : boutons posés sur la carte. */
+    /* 52 px à toucher, sans grossir la bulle : la marge négative rend la hauteur. */
+    .ct-bulle > div { align-items:center; }
+    .ct-bulle button { min-height:52px; margin:-14px 0; }
+    .ct-puce { height:52px; border-radius:26px; padding:0 16px 0 13px; }
     .ct-rond { width:52px; height:52px; border-radius:12px; }
-    .ct-onglets button { min-height:52px; padding:0; font-size:16px; }
     .ct-ariane button { min-height:52px; }
     .ct-page .map-search input { height:52px; }
     /* Les menus du Récent et de la Ligue, sa case et « Voir les autres ». */
@@ -4669,12 +4671,6 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
     .tro-fam-body { align-items:stretch; }
     .tro-fam-title { justify-content:flex-start; }
     .tro-fam-family { text-align:left; margin-top:0; }
-
-    /* Carte (B) : les quatre couches en une rangée de cases égales, symbole au-dessus du mot (elles passaient
-       sur deux lignes). */
-    .ct-couches { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; }
-    .ct-couche { flex-direction:column; justify-content:center; height:auto; min-height:60px; padding:6px 2px; border-radius:12px;
-      gap:4px; font-size:13px; text-align:center; line-height:1.15; white-space:normal; overflow-wrap:anywhere; }
 
     /* Tchat (A) : plus de boîte grise qui défile dans la page ; les messages prennent la page et la saisie
        reste collée au-dessus de la barre (_chatEnBas() fait descendre la page aux derniers messages). */

@@ -49,11 +49,11 @@
 <!-- Preload le module principal : le browser commence le fetch de app.js des le premier
      scan du <head>, en parallele du parsing HTML, au lieu d'attendre le <script> tout en
      bas (~1000 lignes plus loin). Gain ~200-400ms sur 3G/4G. -->
-<link rel="modulepreload" href="app.js?v=700">
+<link rel="modulepreload" href="app.js?v=701">
 <!-- Preload aussi le CSS principal (deja bloquant mais explicite ici). Il porte le MEME ?v= qu'app.js :
      sans numero, GitHub Pages le laisse 10 min en cache (max-age=600) et un telephone a garde l'ancien CSS
      avec le nouvel app.js - panneau de la Carte invisible (Mathis sur iPhone, 2026-11-07). -->
-<link rel="preload" href="styles.css?v=700" as="style">
+<link rel="preload" href="styles.css?v=701" as="style">
 <!-- Preconnect anticipe l'ouverture TCP+TLS vers les CDN critiques (Leaflet, Firebase, iNat, xeno-canto). -->
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -76,7 +76,7 @@
 <!-- Les grappes de la Carte (choix de Mathis, 2026-10-23) : 34 Ko, après Leaflet dont elles ont besoin.
      Leur petite feuille de style (les animations) est réécrite dans styles.css, sans requête de plus. -->
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="" defer></script>
-<link rel="stylesheet" href="styles.css?v=700">
+<link rel="stylesheet" href="styles.css?v=701">
 
 <!-- Etat d'auth : au chargement, on ne sait pas encore si l'utilisateur est connecte.
      data-auth="pending" par defaut -> affiche un splash neutre (pas l'ecran de connexion).
@@ -689,7 +689,7 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
     <section class="panel ct-page" style="padding:20px; margin-top:22px;">
       <div class="section-head">
         <div><h2 class="page-title">Carte</h2>
-          <p class="ct-phrase">Ce que la ligue a vu, ce qui a été vu récemment, et où aller.</p></div>
+        </div>
       </div>
       <!-- Les trois modes d'avant restent, cachés : les onglets du panneau les commandent, et la
            fiche espèce (« Voir en grand ») les choisit encore par leur bouton. -->
@@ -705,12 +705,12 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
         </div>
         <span class="map-search-count" id="mapSearchCount" role="status"></span>
       </div>
-      <div class="ct-couches" id="ctCouches" role="group" aria-label="Couches de la carte"></div>
-      <div class="ct-corps" id="ctCorps">
+      <div class="ct-couches" id="ctCouches" role="group" aria-label="Que veux-tu voir sur la carte ?"></div>
+      <div class="ct-corps ct-sans-panneau" id="ctCorps">
         <div class="ct-carte-bloc">
           <div class="ct-carte" id="ctCarte">
             <div id="mapEl" class="map-el"></div>
-            <div class="ct-bulle" id="ctBulle"><span>Clique un pays : ses régions s'affichent.</span></div>
+            <div class="ct-bulle" id="ctBulle"><div role="status"><span>Choisis d'abord ce que tu veux voir</span><button type="button" id="ctBulleLieu" hidden>ou choisis dans la liste</button></div></div>
             <div class="ct-outils" id="ctOutils">
               <button type="button" class="ct-rond" id="mapDrawStart" title="Dessiner ta zone : clique sur la carte pour poser les sommets, puis « Fermer » (ou double-clic)." aria-label="Dessiner ta zone"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 15l1-4 8.5-8.5a2 2 0 013 3L7 14z"/><path d="M11 4l3 3"/></svg></button>
               <button type="button" class="ct-puce" id="mapDrawFinish" style="display:none;" title="Ferme le polygone (au moins 3 sommets requis)">Fermer</button>
@@ -719,20 +719,18 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
             </div>
             <div class="ct-bas" id="ctBas">
               <div class="ct-legende map-legend" id="ctLegende"></div>
-              <button type="button" class="ct-puce" id="ctBtnLegende" aria-expanded="true" aria-controls="ctLegende"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h8"/></svg>Légende</button>
+              <div class="ct-bas-boutons">
+              <button type="button" class="ct-puce" id="ctBtnReserves" data-couche="res" aria-pressed="false" hidden><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="3" class="ct-res-sym"/></svg>Réserves</button>
+              <button type="button" class="ct-puce" id="ctBtnLegende" hidden aria-expanded="false" aria-controls="ctLegende"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h8"/></svg>Légende</button>
+              </div>
             </div>
             <aside class="ct-zone" id="ctZone" aria-label="La zone choisie">
               <div class="ct-ariane" id="ctAriane"></div>
               <p class="ct-zone-nom" id="ctZoneNom">France</p>
               <p class="ct-zone-meta" id="ctZoneMeta"></p>
               <div class="ct-meteo meteo" id="ctMeteo" hidden></div>
-              <div class="ct-onglets" id="ctOnglets" role="tablist" aria-label="Ce que montre le panneau">
-                <button type="button" role="tab" data-onglet="recent" id="ctOngletRecent" aria-controls="ctVoletRecent" aria-selected="false" tabindex="-1">Récent<span class="ct-nb" data-nb="recent"></span></button>
-                <button type="button" role="tab" data-onglet="ligue" id="ctOngletLigue" aria-controls="ctVoletLigue" aria-selected="true">Ligue<span class="ct-nb" data-nb="ligue"></span></button>
-                <button type="button" role="tab" data-onglet="hot" id="ctOngletHot" aria-controls="ctVoletHot" aria-selected="false" tabindex="-1">Hotspots<span class="ct-nb" data-nb="hot"></span></button>
-              </div>
               <div class="ct-contenu" id="ctContenu">
-                <div class="ct-volet" id="ctVoletRecent" role="tabpanel" aria-labelledby="ctOngletRecent" data-volet="recent" hidden>
+                <div class="ct-volet" id="ctVoletRecent" data-volet="recent" hidden>
                   <!-- Les filtres des trois onglets dans un bloc gris, une ligne par réglage, dans le MÊME ordre
                        partout : Où, Qui, Source, Quand, Afficher, puis ce qui est propre à l'onglet, Rareté en
                        dernier (maquette A3, notes-privees/maquettes/filtres-carte/v3.html, Mathis 2026-10-28).
@@ -817,7 +815,7 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
                   <div class="ct-liste" id="ctListeRecent"></div>
                   <p class="ct-mention" id="ctMentionRecent"></p>
                 </div>
-                <div class="ct-volet" id="ctVoletHot" role="tabpanel" aria-labelledby="ctOngletHot" data-volet="hot" hidden>
+                <div class="ct-volet" id="ctVoletHot" data-volet="hot" hidden>
                   <!-- Les Hotspots sous « Filtres » eux aussi, mêmes lignes et même ordre que le Récent (accord de
                        Mathis, 2026-10-28). « Seulement ce qui me manque » est l'inverse d'« Inclure déjà observés »,
                        le même réglage que la case du Récent (ebFilter.showObserved) ; l'ancienne case reste, cachée. -->
@@ -865,9 +863,8 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
                   </details>
                   <span class="map-count" id="mapEbCount" role="status"></span>
                   <div class="ct-liste" id="ctListeHot"></div>
-                  <p class="ct-mention">Données <a href="https://ebird.org" target="_blank" rel="noopener">eBird.org</a>, lues en direct pour la zone choisie.</p>
                 </div>
-                <div class="ct-volet" id="ctVoletLigue" role="tabpanel" aria-labelledby="ctOngletLigue" data-volet="ligue">
+                <div class="ct-volet" id="ctVoletLigue" data-volet="ligue">
                   <!-- Mêmes lignes, même ordre que le Récent (maquette A3, 2026-10-28). « Où » choisit la zone
                        sur la carte, comme dans les deux autres onglets : l'ancien filtre par pays de la ligue
                        (mapCountrySel) s'y est fondu (accord de Mathis) et reste à « any ». -->
@@ -1689,7 +1686,7 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
         <h3 class="bloc-titre" id="ctChoixTitre">Que veux-tu voir sur la carte ?</h3>
         <button type="button" class="ml-dialog-close" data-ferme aria-label="Fermer">✕</button>
       </div>
-      <p class="ctc-intro">Tu pourras changer à tout moment avec les boutons au-dessus de la carte.</p>
+      <p class="ctc-intro">Tu pourras changer à tout moment avec les cases au-dessus de la carte.</p>
       <div class="ctc-liste" id="ctChoixListe"></div>
     </div>
   </dialog>
@@ -1715,4 +1712,4 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
        leurs donnees s'affichent (docs/carte-donnees.md). -->
 </div>
 
-<script type="module" src="app.js?v=700"></script>
+<script type="module" src="app.js?v=701"></script>

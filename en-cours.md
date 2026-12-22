@@ -1,4 +1,14 @@
-# Où on en est (2026-12-15)
+# Où on en est (2026-12-22)
+
+## La Carte simplifiée (v1128 et v1129, 22/12)
+- Des amis de Mathis la trouvaient trop dure. Maquettes : `notes-privees/maquettes/carte-simple/`, il a choisi la **B**.
+- Trois grandes cases expliquées au-dessus de la carte (textes de `CT_CHOIX`), seul endroit où l'on choisit ; plus d'onglets
+  dans le panneau, qui n'arrive que quand il a quelque chose à montrer (`_ctMontrePanneau`). La bulle dit le geste suivant.
+- Légende fermée d'office ; crayon et Réserves (bouton sur la carte) une fois un pays ouvert ; plan seul, sans satellite.
+- eBird cité dans le coin de la carte (`_ctCreditEbird`) : obligatoire dès que ses données s'affichent.
+- Essai : `outils/verif/_essai-carte-trois-choix.mjs`. Les vieux essais `_essai-*` qui cliquent `#ctOnglets` ne marchent plus.
+- Banc pastilles : NaN passager sur une pastille au hasard quand l'ordinateur est chargé ; le relancer seul.
+- À trancher : la fenêtre « Que veux-tu voir sur la carte ? » de l'arrivée fait maintenant double emploi avec les cases.
 
 ## Tickets Inspicado qg#118, 121, 123 : faits et en ligne (v1127, 15/12)
 - Maquettes : `notes-privees/maquettes/quiz-duolingo/`, `premier-lancement/`, `ecrans-vides/`.

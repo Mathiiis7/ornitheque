@@ -9051,7 +9051,8 @@ $('#mapSearchSuggest')?.addEventListener('mousedown', e=>{
     }
     // Chercher une espèce la montre : la couche éteinte (l'arrivée sur la Carte) laissait « n'est pas affichée »,
     // comme une espèce de la ligue allume la Ligue.
-    if(!carteCouches.has('recent')) _ctAllume('recent');
+    // Tout de suite : cherchée dans tous les pays, l'espèce met plus de six secondes à arriver.
+    if(!carteCouches.has('recent')){ _ctAllume('recent'); _ctAppliqueCouches(); }
     // Le code se cherche au clic : la taxonomie (0,9 Mo) peut ne pas être encore arrivée.
     if(ebFilter.source === 'gbif'){ _showSpeciesDetailGbif(m.sci); return; }
     _loadTaxonomy().then(() => {
@@ -10035,7 +10036,6 @@ document.addEventListener('pointerdown', e => {
 // Delegation click : boutons Dessiner (un second clic ferme la zone), Fermer, Effacer.
 document.addEventListener('click', (e) => {
   if(e.target.closest('#mapDrawStart')){
-    if(e.target.closest('#mapDrawStart').getAttribute('aria-disabled') === 'true') return;
     if(_drawState.active) _drawTermine(); else _drawStart(); return;
   }
   if(e.target.closest('#mapDrawFinish')){ _drawFinish(); return; }
@@ -10583,17 +10583,14 @@ document.addEventListener('click', e=>{
 // panneau de zone à onglets à droite, sous la carte au téléphone (un tiroir posé dessus jusqu'au
 // 2026-11-07). Le moteur d'avant
 // reste : ses trois modes sont devenus les onglets, et leurs couches peuvent s'afficher ensemble.
-// Règles : ouvrir un onglet allume sa couche ; allumer une couche jamais chargée ouvre son onglet ;
+// Règles : une seule couche d'oiseaux à la fois, choisie au-dessus de la carte ; le panneau la suit ;
 // une zone choisie (département, région, ta zone) garde la carte cadrée sur elle.
 // Les sites protégés arrivent à l'étape 4 de la refonte, les hotspots en carrés à l'étape 3.
 const CARTE_ONGLET_MODE = { recent:'missing', hot:'hotspots', ligue:'mine' };
 const CARTE_MODE_ONGLET = { missing:'recent', hotspots:'hot', mine:'ligue' };
-// Même ordre que les onglets du panneau : Récent, Ligue, Hotspots (Mathis, 2026-10-29).
-// Les réserves en quatrième (Mathis, 2026-10-29) : elles s'ajoutent à la couche d'oiseaux (_ctAllume).
-const CARTE_COUCHES = [['recent', 'Vu récemment'], ['ligue', 'La ligue'], ['hot', 'Hotspots'], ['res', 'Réserves']];
 const CARTE_FRANCE = [[41.3, -5.2], [51.2, 9.7]];
 let _ctCadreFait = false;        // la première ouverture se cadre sur la France
-let _ctLegendeOuverte = null;    // ouverte sur ordinateur, fermée au téléphone (elle y cache la carte)
+let _ctLegendeOuverte = false;   // à la demande : ouverte d'office, elle couvrait un coin de la carte (2026-12-22)
 let _lyrDeps = null, _ctDepsPromesse = null;
 let _lyrRegs = null, _ctRegsPromesse = null;   // les 13 régions, cliquées avant leurs départements
 // Tous les pays du monde ont leur frontière dès l'arrivée ; un pays cliqué montre ses régions, et seuls
@@ -11120,13 +11117,18 @@ document.addEventListener('click', e => {
   _ctPopReserve.update();
   if(defile) defile.scrollTop = y;
 });
+// Trois grandes cases expliquées au-dessus de la carte (Mathis, 2026-12-22, maquette B de
+// notes-privees/maquettes/carte-simple/ : ses amis trouvaient la page trop dure). C'est le seul endroit où
+// l'on choisit quoi voir : les onglets du panneau, qui le redemandaient, sont partis. Les réserves, un fond
+// et non un choix, sont un bouton posé sur la carte, seulement quand la France est ouverte.
 function _ctDessineCouches(){
   const box = document.getElementById('ctCouches'); if(!box) return;
-  box.innerHTML = CARTE_COUCHES.map(([k, nom]) =>
-    // Hors de France, la pastille des réserves se grise et dit pourquoi, comme le crayon sans pays.
-    k === 'res' && !_ctFranceOuverte()
-      ? `<button type="button" class="ct-couche" data-couche="${k}" aria-pressed="false" aria-disabled="true" data-tip="Les réserves sont françaises : ouvre la France">${_ctSymbole(k)}${esc(nom)}</button>`
-      : `<button type="button" class="ct-couche" data-couche="${k}" aria-pressed="${carteCouches.has(k)}">${_ctSymbole(k)}${esc(nom)}</button>`).join('');
+  box.innerHTML = CT_CHOIX.map(([k, nom, quoi]) =>
+    `<button type="button" class="ct-couche" data-couche="${k}" aria-pressed="${carteCouches.has(k)}"><span class="ct-couche-nom">${_ctSymbole(k)}${esc(nom)}</span><span class="ct-couche-quoi">${esc(quoi)}</span></button>`).join('');
+  const res = document.getElementById('ctBtnReserves');
+  if(res){ res.hidden = !_ctFranceOuverte(); res.setAttribute('aria-pressed', String(carteCouches.has('res'))); }
+  const leg = document.getElementById('ctBtnLegende'); if(leg) leg.hidden = !carteCouches.size;
+  _ctDessineLegendeOuverte();
 }
 const _ctFrance = () => (ebFilter.country || 'FR') === 'FR';
 const _ctModeBouton = mode => document.querySelector(`#mapModes button[data-mode="${mode}"]`);
@@ -11135,14 +11137,11 @@ const _ctModeBouton = mode => document.querySelector(`#mapModes button[data-mode
 function _ctAvantRendu(){
   const d = document.getElementById('mapDrawStart');
   if(d){
-    d.style.display = '';
     // Sans pays ouvert, une zone dessinée ne se lit nulle part (elle passe par les zones du pays) : le
-    // crayon se grise et le dit (Mathis, 2026-10-29). Un dessin en cours ou posé garde la main.
-    const sansPays = !_ctPaysOuvert && !_drawState.active && !ebFilter.polygon;
-    d.setAttribute('aria-disabled', String(sansPays));
+    // crayon attend qu'un pays soit ouvert (grisé jusqu'au 2026-12-22). Un dessin en cours ou posé garde la main.
+    d.style.display = !_ctPaysOuvert && !_drawState.active && !ebFilter.polygon ? 'none' : '';
     d.removeAttribute('title');
-    d.dataset.tip = sansPays ? 'Choisis d\'abord un pays pour dessiner ta zone'
-      : 'Dessiner ta zone : clique sur la carte pour poser les sommets, puis « Fermer » (ou double-clic).';
+    d.dataset.tip = 'Dessiner ta zone : clique sur la carte pour poser les sommets, puis « Fermer » (ou double-clic).';
   }
   _ctRangeReglages();
   _ctDessineCouches();
@@ -11176,11 +11175,8 @@ function _ctGardeCoucheDuMode(){
 }
 // Choisir une zone n'allume aucune couche : seules les pastilles le font (Mathis, 2026-10-30, « rien ne doit
 // s'activer si je ne le fais pas moi-même »). Le clic d'un département allumait le Récent.
-// Un onglet du panneau ne fait que montrer sa page : seules les pastilles au-dessus de la carte allument
-// une couche (Mathis, 2026-10-28). Le clic d'onglet passe par le bouton de mode, d'où ce drapeau.
-let _ctOngletSansCouche = false;
 function _ctSuitMode(){
-  if(!_ctOngletSansCouche) _ctAllume(CARTE_MODE_ONGLET[mapMode] || 'ligue');
+  _ctAllume(CARTE_MODE_ONGLET[mapMode] || 'ligue');
   _ctRangeReglages();
   _ctDessinePanneau();
 }
@@ -11613,12 +11609,11 @@ function _ctPlacePanneau(){
   const zone = document.getElementById('ctZone'); if(!zone) return;
   const cible = document.getElementById('ctPlacePanneau');
   if(cible && zone.parentElement !== cible) cible.appendChild(zone);
-  if(_ctLegendeOuverte === null) _ctLegendeOuverte = !_ctTel.matches;
   _ctDessineLegendeOuverte();
 }
 function _ctDessineLegendeOuverte(){
   const leg = document.getElementById('ctLegende'), b = document.getElementById('ctBtnLegende');
-  if(leg) leg.hidden = !_ctLegendeOuverte;
+  if(leg) leg.hidden = !_ctLegendeOuverte || !carteCouches.size;
   if(b) b.setAttribute('aria-expanded', String(!!_ctLegendeOuverte));
 }
 function _ctInitCarte(){
@@ -11944,28 +11939,36 @@ document.addEventListener('click', e => {
   corps.querySelector('.meteo-sol-base').hidden = ouvrir;
   if(col.closest('.leaflet-popup') && _map && _map._popup) _map._popup.update();
 });
+// La couche d'oiseaux allumée (une seule à la fois), ou rien.
+const _ctCoucheOiseaux = () => ['recent', 'ligue', 'hot'].find(k => carteCouches.has(k)) || '';
+// Le panneau n'arrive que quand il a quelque chose à montrer : une couche allumée, et un lieu (la ligue s'en
+// passe, une espèce cherchée aussi). Avant, la carte prend toute la largeur (Mathis, 2026-12-22). « Vu
+// récemment » sans pays laissait un panneau vide, sans un mot : c'est ce qui perdait ses amis.
+function _ctMontrePanneau(){
+  const corps = document.getElementById('ctCorps'); if(!corps) return;
+  const k = _ctCoucheOiseaux();
+  const montre = !!k && k === CARTE_MODE_ONGLET[mapMode] && (k === 'ligue' || !!_ctPaysOuvert || _ctZoneChoisie() || (k === 'recent' && _hasSpeciesSearch()));
+  _ctCreditEbird(montre && (k === 'hot' || (k === 'recent' && ebFilter.source !== 'gbif')));
+  if(corps.classList.contains('ct-sans-panneau') === !montre) return;
+  corps.classList.toggle('ct-sans-panneau', !montre);
+  if(!_map || _ctTel.matches) return;   // au téléphone, le panneau est dessous : la carte garde sa largeur
+  _map.invalidateSize({ animate:false });
+  if(_ctZoneChoisie()) _ctCadreZone(); else if(_ctPaysOuvert) _ctCadrePays(_ctPaysOuvert);
+}
+// eBird demande d'être cité, avec un lien, partout où ses données s'affichent (conditions de l'API, 3) : dans le
+// coin de la carte, à côté d'OpenStreetMap, et seulement quand elles y sont.
+const CT_CREDIT_EBIRD = 'Oiseaux : <a href="https://ebird.org" target="_blank" rel="noopener">eBird.org</a>';
+let _ctCreditMis = false;
+function _ctCreditEbird(oui){
+  if(!_map || !_map.attributionControl || oui === _ctCreditMis) return;
+  _ctCreditMis = oui;
+  if(oui) _map.attributionControl.addAttribution(CT_CREDIT_EBIRD); else _map.attributionControl.removeAttribution(CT_CREDIT_EBIRD);
+}
 function _ctDessinePanneau(){
   const zone = document.getElementById('ctZone'); if(!zone) return;
   const onglet = CARTE_MODE_ONGLET[mapMode] || 'ligue';
-  document.querySelectorAll('#ctOnglets [data-onglet]').forEach(b => {
-    const on = b.dataset.onglet === onglet;
-    b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
-  });
   document.querySelectorAll('#ctContenu [data-volet]').forEach(v => { v.hidden = v.dataset.volet !== onglet; });
-  // Couche éteinte : l'onglet le dit et propose de l'afficher, au lieu d'une liste que la carte ne montre
-  // pas (Mathis, 2026-10-28). Le reste du volet est seulement masqué : ses réglages gardent leur état.
-  document.querySelectorAll('#ctContenu [data-volet]').forEach(v => {
-    const k = v.dataset.volet, eteinte = !carteCouches.has(k);
-    let msg = v.querySelector(':scope > .ct-eteinte');
-    if(eteinte && !msg){
-      const nom = (CARTE_COUCHES.find(([c]) => c === k) || [, k])[1];
-      msg = document.createElement('div'); msg.className = 'ct-vide ct-eteinte';
-      msg.innerHTML = `<b>La couche « ${esc(nom)} » n'est pas affichée</b>` +
-        `<button type="button" class="ct-couche ct-eteinte-btn" data-ct-allume="${k}" aria-pressed="false">${_ctSymbole(k)}Afficher la couche</button>`;
-      v.prepend(msg);
-    }
-    v.classList.toggle('ct-volet-eteint', eteinte);
-  });
+  _ctMontrePanneau();
   const cc = ebFilter.country || 'FR';
   const z = _ctNomZone();
   const ariane = document.getElementById('ctAriane');
@@ -11981,48 +11984,36 @@ function _ctDessinePanneau(){
   const nom = document.getElementById('ctZoneNom'); if(nom) nom.textContent = z.nom;
   const meta = document.getElementById('ctZoneMeta'); if(meta) meta.textContent = z.meta;
   _ctMeteoMaj();
-  const ligue = _ctListeLigue();
-  _ctListeRecent(); _ctListeHot(); _ctSyncFiltres();
-  // Les nombres des onglets comptent ce que montrent leurs listes, espèce cherchée comprise.
-  const especesRecent = new Set(), rec = _ctCoucheRecent(); if(rec) rec.eachLayer(m => { if(m._sciName) especesRecent.add(m._sciName.toLowerCase()); });
-  const q = _mapNorm(mapSearch).trim();
-  let nbHot = 0; if(_lyrHotspots) _lyrHotspots.eachLayer(m => { if(!q || (m._q && _mapTrouve(m._q, q))) nbHot++; });
-  const nb = { ligue:ligue.especes || '', recent:especesRecent.size || '', hot:nbHot || '' };
-  document.querySelectorAll('#ctOnglets [data-nb]').forEach(s => { s.textContent = nb[s.dataset.nb] ? String(nb[s.dataset.nb]) : ''; });
+  _ctListeLigue(); _ctListeRecent(); _ctListeHot(); _ctSyncFiltres();
   const bulle = document.getElementById('ctBulle');
   if(bulle){
-    bulle.hidden = _ctZoneChoisie() || CT_PAYS_SANS_ZONES.has(_ctPaysOuvert);
-    const t = bulle.querySelector('span'), verbe = _ctAuDoigt.matches ? 'Touche' : 'Clique';
-    if(t) t.textContent = _ctPaysOuvert ? `${verbe} une région : ce qui y a été vu récemment s'ouvre ${_ctTel.matches ? 'en bas' : 'à droite'}.` : `${verbe} un pays : ses régions s'affichent.`;
+    // La bulle dit toujours le prochain geste : quoi voir, puis quel pays, puis quelle région.
+    const couche = _ctCoucheOiseaux(), sansLieu = !_ctPaysOuvert && !_ctZoneChoisie(), verbe = _ctAuDoigt.matches ? 'Touche' : 'Clique';
+    bulle.hidden = !!couche && (_ctZoneChoisie() || (couche === 'recent' && _hasSpeciesSearch()) || CT_PAYS_SANS_ZONES.has(_ctPaysOuvert));
+    const t = bulle.querySelector('span');
+    if(t) t.textContent = !couche ? 'Choisis d\'abord ce que tu veux voir' : !sansLieu ? `${verbe} une région pour voir de plus près`
+      : couche === 'ligue' ? `${verbe} un pays pour voir sa liste` : `${verbe} un pays`;
+    // Le panneau, et son menu « Où », n'est pas encore là : la même liste s'ouvre d'ici (petits pays, clavier).
+    const lieu = document.getElementById('ctBulleLieu'); if(lieu) lieu.hidden = !(couche && sansLieu && couche !== 'ligue');
   }
   const fr = document.getElementById('ctFrance'); if(fr) fr.hidden = !(_ctPaysOuvert || _ctZoneChoisie());
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('#ctOnglets [data-onglet]');
-  if(t){
-    const mode = CARTE_ONGLET_MODE[t.dataset.onglet];
-    if(mode === mapMode) _ctDessinePanneau();
-    else { _ctOngletSansCouche = true; try{ _ctModeBouton(mode)?.click(); } finally { _ctOngletSansCouche = false; } }
-    return;
-  }
-  // « Afficher la couche » d'un onglet dont la couche est éteinte : la même chose que sa pastille.
-  const al = e.target.closest('#ctContenu [data-ct-allume]');
-  if(al){ document.querySelector(`#ctCouches [data-couche="${al.dataset.ctAllume}"]`)?.click(); return; }
-  const c = e.target.closest('#ctCouches [data-couche]');
+  if(e.target.closest('#ctBulleLieu')){ document.getElementById('ctEbPaysBtn')?.click(); return; }
+  const c = e.target.closest('#ctCouches [data-couche], #ctBtnReserves');
   if(c){
     const k = c.dataset.couche;
-    if(c.getAttribute('aria-disabled') === 'true') return;
     if(carteCouches.has(k)){ carteCouches.delete(k); _ctAppliqueCouches(); return; }
-    // Les réserves n'ont pas d'onglet : elles se chargent, puis se posent.
+    // Les réserves n'ont pas de panneau : elles se chargent, puis se posent.
     if(k === 'res'){ _ctAllume(k); _ctAppliqueCouches(); _ctChargeReserves(); return; }
     _ctAllume(k);
     const l = { ligue:_mapLayer, recent:_lyrMissing, hot:_lyrHotspots }[k];
-    // Une couche jamais chargée se charge en ouvrant son onglet (c'est lui qui porte ses réglages).
+    // Le panneau suit la couche choisie, et une couche jamais chargée se charge en ouvrant son mode.
     // Une couche eBird périmée aussi (zone ou réglage changés pendant qu'elle était éteinte : _loaded
     // remis à '') : rallumés après un passage du département à la région, les Hotspots remontraient
     // ceux du département (2026-10-26).
     const perimee = (k === 'recent' && !_loaded.missing) || (k === 'hot' && !_loaded.hotspots);
-    if(!l || !l.getLayers().length || perimee) _ctModeBouton(CARTE_ONGLET_MODE[k])?.click();
+    if(CARTE_ONGLET_MODE[k] !== mapMode || !l || !l.getLayers().length || perimee) _ctModeBouton(CARTE_ONGLET_MODE[k])?.click();
     else _ctAppliqueCouches();
     return;
   }
@@ -12033,14 +12024,6 @@ document.addEventListener('click', e => {
   // Effacer ta zone ne redessine la carte que dans le Récent : le panneau, lui, doit toujours suivre.
   if(e.target.closest('#mapDrawClear')){ _ctSurligne(); _ctAppliqueCouches(); }
   // Les lignes de la liste de la Ligue : même gestionnaire que le Récent (_ctRangHtml, plus bas).
-});
-// Flèches gauche et droite entre les onglets du panneau, comme une vraie rangée d'onglets.
-document.addEventListener('keydown', e => {
-  const t = e.target.closest && e.target.closest('#ctOnglets [data-onglet]');
-  if(!t || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-  const tous = [...document.querySelectorAll('#ctOnglets [data-onglet]')];
-  const i = (tous.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1) + tous.length) % tous.length;
-  e.preventDefault(); tous[i].focus(); tous[i].click();
 });
 // La région ou le département choisis dans les menus du Récent suivent sur la carte.
 document.addEventListener('change', e => {
@@ -12707,8 +12690,7 @@ function _ctListeRecent(){
   const mention = document.getElementById('ctMentionRecent');
   if(mention) mention.innerHTML = gbif
     ? 'Données <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF.org</a>, toutes bases confondues : le mois en cours, les années choisies. Les noms des observateurs ne sont pas affichés.'
-    // Le crédit seul (Mathis, 2026-10-29) : « non validée » s'explique au survol de son étiquette.
-    : 'Données <a href="https://ebird.org" target="_blank" rel="noopener">eBird.org</a>';
+    : '';   // eBird est cité dans le coin de la carte (_ctCreditEbird)
   // GBIF ne lit pas une région entière en France (trop de points) : il lui faut un département. eBird lit
   // la France ouverte en entier (2026-10-26).
   const sansZone = !monde && cc === 'FR' && !ebFilter.polygon && !ebFilter.dept && (gbif || ((!ebFilter.region || ebFilter.region === 'FR') && !_ctFranceOuverte()));
