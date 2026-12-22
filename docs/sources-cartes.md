@@ -183,6 +183,11 @@ passent en **CC BY-NC 4.0** (licence d'ensemble du téléchargement : pas d'usag
   2026-10-22 : 153 espèces relues dans les tuiles du site, intactes ; 96 ont désormais une aire
   crue, teintes 5 598, garde-fou 347 cases de plus sur toutes les cartes
   (`docs/aires-inaturalist-cassees.md`).
+- **Aires qui entourent un pôle** : notre lecture prenait leur passage au pôle pour une traversée du 180e
+  méridien et décalait le contour. L'aire de la Bernache cravant s'arrêtait net à 72° nord (vu par Mathis).
+  CORRIGÉ le 2026-12-23 dans `aires-inat.mjs` : 7 teintes refaites (Bernache cravant, Bruant lapon, Manchot
+  Adélie, Manchot empereur, Pétrel des neiges, Fulmar argenté, Sterne couronnée). Les cartes colorées n'ont pas été
+  régénérées : leur garde-fou lit les mêmes aires, il en profitera à la prochaine génération.
 - **Perroquet robuste** : SABAP2 y range aussi le Perroquet à cou brun, à 2,1 fois eBird, sous la
   borne de 4.
 - **Chouette lapone** : un seul point, près d'Ottawa. eBird ne publie presque rien d'elle sur GBIF

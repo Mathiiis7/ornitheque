@@ -18679,7 +18679,7 @@ const CARTES_PALETTE = [[62, 168, 107], [168, 209, 85], [245, 197, 24], [240, 11
 // propre donne par data/cartes-teintes.json ; genere par outils/build/teintes-inat.mjs, qui refuse une aire
 // quand moins de 80 % de nos cases colorees tombent dedans. Teinte froide, hors de la rampe des frequences
 // et differente de l'accent ; 35 % d'opacite, choisis sur la maquette (notes-privees/maquettes/aire-estimee/).
-const TEINTES_VERSION = '20261021-2', TEINTES_GEOMODEL = '2.34';
+const TEINTES_VERSION = '20261223', TEINTES_GEOMODEL = '2.34';
 const TEINTE_COULEUR = [70, 100, 160], TEINTE_ALPHA = 0.35;
 let _teintesIndexCache = null;
 async function _loadTeintesIndex(){

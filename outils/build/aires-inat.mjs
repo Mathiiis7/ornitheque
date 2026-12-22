@@ -39,12 +39,31 @@ export function polygones(blob) {
 // Antiméridien : un polygone dont deux sommets voisins sont à plus de 180° d'écart le traverse. Ses longitudes
 // négatives sont alors décalées de +360, et les cases ramenées modulo 1440 ; sans ça, le balayage remplissait
 // toute la bande de latitude.
+// SAUF le long d'un pôle : un contour qui entoure le pôle passe de (180, 90) à (-180, 90), et ce saut n'est pas une
+// traversée. Pris pour une (jusqu'au 2026-12-23), il décalait la moitié du contour : l'aire de la Bernache cravant
+// s'arrêtait net à 72° nord (vu par Mathis). Mesuré : 39 contours de 27 espèces, et ce sont les SEULS sauts du fichier.
 export const stat = { traversent: 0, polygones: 0 };
+// Un anneau autour de l'Antarctique (Manchot Adélie, Pétrel des neiges) arrive en deux moitiés inversées : tout ce
+// qui est au sud de son bord extérieur, et tout ce qui est au nord de la côte. Ensemble elles couvrent le globe
+// entier ; l'aire est leur partie COMMUNE.
+const touche = (polys, pole) => polys.filter(p => p.some(a => a.some(([, y]) => y * pole > 89.99)));
 export function rasteriser(polys, g) {
+  const nord = touche(polys, 1), sud = touche(polys, -1);
+  if (nord.length && sud.length) {
+    const n = new Uint8Array(NI * NJ), s = new Uint8Array(NI * NJ);
+    remplir(nord, n); remplir(sud, s);
+    if (n.every((v, k) => v || s[k])) {
+      for (let k = 0; k < g.length; k++) if (n[k] && s[k]) g[k] = 1;
+      polys = polys.filter(p => !nord.includes(p) && !sud.includes(p));
+    }
+  }
+  remplir(polys, g);
+}
+function remplir(polys, g) {
   for (const anneaux of polys) {
     stat.polygones++;
     let traverse = false;
-    for (const a of anneaux) for (let q = 1; q < a.length && !traverse; q++) if (Math.abs(a[q][0] - a[q - 1][0]) > 180) traverse = true;
+    for (const a of anneaux) for (let q = 1; q < a.length && !traverse; q++) if (Math.abs(a[q][0] - a[q - 1][0]) > 180 && !(Math.abs(a[q][1]) > 89.99 && Math.abs(a[q - 1][1]) > 89.99)) traverse = true;
     const ann = traverse ? anneaux.map(a => a.map(([x, y]) => [x < 0 ? x + 360 : x, y])) : anneaux;
     if (traverse) stat.traversent++;
     // cadre sur TOUS les anneaux : le premier n'est pas toujours le contour extérieur
