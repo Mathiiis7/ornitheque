@@ -8,7 +8,7 @@
 - eBird cité dans le coin de la carte (`_ctCreditEbird`) : obligatoire dès que ses données s'affichent.
 - Essai : `outils/verif/_essai-carte-trois-choix.mjs`. Les vieux essais `_essai-*` qui cliquent `#ctOnglets` ne marchent plus.
 - Banc pastilles : NaN passager sur une pastille au hasard quand l'ordinateur est chargé ; le relancer seul.
-- À trancher : la fenêtre « Que veux-tu voir sur la carte ? » de l'arrivée fait maintenant double emploi avec les cases.
+- La fenêtre de l'arrivée, qui proposait les trois mêmes choix, est retirée (v1130).
 
 ## Tickets Inspicado qg#118, 121, 123 : faits et en ligne (v1127, 15/12)
 - Maquettes : `notes-privees/maquettes/quiz-duolingo/`, `premier-lancement/`, `ecrans-vides/`.
