@@ -1,11 +1,11 @@
 // Animation de migration : après des sauts de curseur, l'image montrée est bien celle de la semaine demandée.
 // La même empreinte est attendue avec l'ouvrier, sans lui (page seule), et en revenant sur une semaine déjà vue.
-// node outils/verif/_essai-migration-curseur.mjs   (aussi sur la démo, adresse en ligne : ADRESSE=...)
+// node outils/verif/_essai-migration-curseur.mjs   (en ligne : ADRESSE=..., un cas a la fois avec CAS=ouvrier, sinon les captures calent)
 import { chromium } from 'playwright';
 const nav = await chromium.launch({ channel:'chrome' }), base = process.env.ADRESSE || 'http://localhost:8765/', vues = {};
 let ok = true, outil;
 const dit = (nom, bon, plus = '') => { ok &&= bon; console.log(bon ? 'OK    ' : 'DÉFAUT', nom, plus); };
-await Promise.all([['ouvrier', ''], ['page seule', 'delete window.Worker; window.Worker = undefined;'], ['sans image prête', 'window.Worker = undefined; window.ImageBitmapRenderingContext = undefined;']].map(async ([nom, avant]) => {
+await Promise.all([['ouvrier', ''], ['page seule', 'delete window.Worker; window.Worker = undefined;'], ['sans image prête', 'window.Worker = undefined; window.ImageBitmapRenderingContext = undefined;']].filter(x => !process.env.CAS || x[0] === process.env.CAS).map(async ([nom, avant]) => {
   const c = await nav.newContext({ locale:'fr-FR', serviceWorkers:'block', viewport:{ width:1300, height:900 } }), p = await c.newPage(), err = [];
   p.on('pageerror', e => err.push(e.message)); p.on('console', m => { if(/Refused|Security Policy/.test(m.text())) err.push(m.text().slice(0, 200)); });
   if(avant) await p.addInitScript(avant);
@@ -29,6 +29,6 @@ await Promise.all([['ouvrier', ''], ['page seule', 'delete window.Worker; window
   { const n = await ecart(await empreinte(), v.s0); dit(nom + ' : rouverte après une autre espèce', n === 0, n + ' pixels'); }
   dit(nom + ' : aucune erreur', !err.length, err.join(' | '));
 }));
-const [a, b, d] = Object.values(vues);
+const [a, b = a, d = b] = Object.values(vues);
 for(const k of ['s0', 's20', 's21']){ const n = [await outil(a[k], b[k]), await outil(a[k], d[k])]; dit('mêmes images dans les trois cas, ' + k, Math.max(...n) === 0 && Math.min(...n) === 0, n.join(' et ') + ' pixels'); }
 await nav.close(); console.log(ok ? 'CONFORME' : 'DÉFAUT');

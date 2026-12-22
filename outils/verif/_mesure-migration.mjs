@@ -8,7 +8,7 @@ const p = await c.newPage(), err = [];
 // Temps de l'ouvrier par image : le ralentissement du processeur ne le touche pas, multiplier par 4 pour un téléphone.
 await p.addInitScript(() => { window.__w = []; const P = Worker.prototype.postMessage; Worker.prototype.postMessage = function(m){ const t = performance.now(); if(m && m.couche) this.addEventListener('message', () => __w.push([m.couche, performance.now() - t]), { once:true }); return P.apply(this, arguments); }; });
 p.on('pageerror', e => err.push(e.message));
-await p.goto(`http://localhost:${process.env.PORT || 8765}/`); await p.waitForTimeout(2500);
+await p.goto(process.env.ADRESSE || `http://localhost:${process.env.PORT || 8765}/`); await p.waitForTimeout(2500);
 const cdp = await c.newCDPSession(p);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: mode === 'tel' ? 4 : +(process.env.LENT || 1) });
 const t0 = Date.now();
