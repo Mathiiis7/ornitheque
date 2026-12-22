@@ -9555,11 +9555,10 @@ function _ensureMapInit(el){
   // d'autre : ni pays, ni région, ni département, ni réserve (Mathis sur iPhone, 2026-11-07). Le toucher
   // se juge quand le doigt se pose (phase de capture) : au clic, Leaflet a déjà refermé la bulle.
   el.addEventListener('pointerdown', () => { _ctToucherFerme = _ctAuDoigt.matches && _ctBulleOuverte(); }, true);
-  // ct-fond-plan : en sombre, seul le plan est inversé (styles.css), pas la vue satellite.
+  // Un seul fond, le plan : le choix Plan / Satellite est retiré (Mathis, 2026-12-22).
+  // ct-fond-plan : inversé en sombre (styles.css).
   const planLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution:'© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom:19, className:'ct-fond-plan' });
-  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    attribution:'Tiles © Esri - Source: Esri, Maxar, Earthstar Geographics', maxZoom:19 });
   planLayer.addTo(_map);
   _lyrMissing = _ctGrappes();
   _lyrHotspots = L.layerGroup();
@@ -9567,7 +9566,6 @@ function _ensureMapInit(el){
   // solitaires reviennent a leur position exacte. Ne touche pas les marqueurs eBird
   // (qui n'ont pas _baseLat).
   _map.on('zoomend', _mainMapSpreadGbifMarkers);
-  L.control.layers({ 'Plan':planLayer, 'Satellite':satLayer }, {}, { position:'topright', collapsed:false }).addTo(_map);
   // La légende et les outils (dessiner ta zone, revenir à la France) sont écrits dans index.html :
   // on les pose dans les coins de Leaflet, qui les range sous ses propres boutons.
   const posePanneau = (id, position) => {
