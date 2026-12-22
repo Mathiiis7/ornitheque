@@ -1,5 +1,12 @@
 # Où on en est (2026-12-23)
 
+## Fiche et accueil du Quiz (v1134 et v1135, 23/12)
+- Fiche espèce : milieux (BIRDBASE, 3 au plus) dans le bloc Traits, plus dans le bandeau vert ; la famille y reste.
+- Quiz : parcours en premier ; série de jours en petit en haut à droite (`_pcSerieMaj`, `#pcSerie`), phrase et record au survol ;
+  « Mes oiseaux » en ronds, tout en bas. Remplace la carte de série décrite plus bas (v1127).
+- « palier » s'affiche « niveau » dans le Quiz (choix de Mathis) ; le code garde `palier`.
+- Rien d'ouvert sur ces deux sujets.
+
 ## Animation de migration fluide, bulle dans les fenêtres (v1132, 23/12)
 - L'animation se figeait à chaque semaine (50 sur 52) : la page coloriait et compressait elle-même les images. Un ouvrier
   (fil à part, `_semOuvrier`) le fait maintenant ; mêmes images au pixel. Ordinateur : 9,4 s de blocage par tour -> 0.
