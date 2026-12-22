@@ -1,4 +1,13 @@
-# Où on en est (2026-12-22)
+# Où on en est (2026-12-23)
+
+## Animation de migration fluide, bulle dans les fenêtres (v1132, 23/12)
+- L'animation se figeait à chaque semaine (50 sur 52) : la page coloriait et compressait elle-même les images. Un ouvrier
+  (fil à part, `_semOuvrier`) le fait maintenant ; mêmes images au pixel. Ordinateur : 9,4 s de blocage par tour -> 0.
+- Mesure : `outils/verif/_mesure-migration.mjs ordi|tel` ; essais `_essai-migration-curseur.mjs`, `_essai-migration-semaine.mjs`.
+- Essayé, insuffisant : poser les pixels avec putImageData (58 ms par image au téléphone) -> image prête (ImageBitmap).
+- Pas essayé sur un vrai téléphone. L'ouvrier y prendrait environ 0,3 s par semaine : à la limite du rythme de lecture.
+- Bulle au survol invisible dans une fenêtre <dialog> (triangle des pays, fenêtre d'ajout) : elle passe en popover.
+- Prénom : se change dans « Modifier mon profil », plus dans Ma liste (v1131).
 
 ## La Carte simplifiée (v1128 et v1129, 22/12)
 - Des amis de Mathis la trouvaient trop dure. Maquettes : `notes-privees/maquettes/carte-simple/`, il a choisi la **B**.

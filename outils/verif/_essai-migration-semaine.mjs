@@ -26,17 +26,16 @@ for (const [mode, opts] of [['ordinateur', { viewport: { width: 1440, height: 90
     const t0 = Date.now();
     await page.evaluate(s => { document.getElementById('migFsClose')?.click(); const b = document.createElement('button'); b.className = 'mig-fs-btn'; b.dataset.sci = s; document.body.appendChild(b); b.click(); b.remove(); }, sci);
     let couches = 0;
-    try { await page.waitForFunction(() => document.querySelectorAll('#migFsMapEl img.leaflet-image-layer').length >= 2, null, { timeout: 30000 }); } catch (_) {}
+    try { await page.waitForFunction(() => document.querySelectorAll('#migFsMapEl .leaflet-image-layer').length >= 2, null, { timeout: 30000 }); } catch (_) {}
     const ms = Date.now() - t0;
-    const lire = () => page.evaluate(() => ({
-      couches: document.querySelectorAll('#migFsMapEl img.leaflet-image-layer').length,
-      srcs: [...document.querySelectorAll('#migFsMapEl img.leaflet-image-layer')].map(i => i.src).join(' '),
+    const lire = async () => ({ srcs: (await page.locator('#migFsMapEl').screenshot()).toString('base64'), ...await page.evaluate(() => ({
+      couches: document.querySelectorAll('#migFsMapEl .leaflet-image-layer').length,
       libelle: document.getElementById('migFsLabel').textContent,
       note: document.getElementById('migFsContent').textContent,
       debordement: document.documentElement.scrollWidth > innerWidth,
       // en pixels d'ECRAN (getBoundingClientRect, body en zoom 0,85)
       curseur: Math.round(document.getElementById('migFsSlider').getBoundingClientRect().width),
-    }));
+    })) });
     const r0 = await lire();
     couches = r0.couches;
     await page.screenshot({ path: join(SORTIE, `${mode}-${sci.replace(' ', '-')}-s0.png`) });
@@ -64,12 +63,12 @@ for (const [mode, opts] of [['ordinateur', { viewport: { width: 1440, height: 90
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     await page.evaluate(() => { document.getElementById('migFsClose')?.click(); const b = document.createElement('button'); b.className = 'mig-fs-btn'; b.dataset.sci = 'Acanthis flammea'; document.body.appendChild(b); b.click(); b.remove(); });
-    await page.waitForFunction(() => document.querySelectorAll('#migFsMapEl img.leaflet-image-layer').length >= 2, null, { timeout: 60000 });
-    await page.evaluate(() => { window.__vues = new Set(); const img = [...document.querySelectorAll('#migFsMapEl img.leaflet-image-layer')].pop(); new MutationObserver(() => window.__vues.add(img.src)).observe(img, { attributes: true, attributeFilter: ['src'] }); });
+    await page.waitForFunction(() => document.querySelectorAll('#migFsMapEl .leaflet-image-layer').length >= 2, null, { timeout: 60000 });
+    await page.evaluate(() => { window.__vues = 0; const pose = ImageBitmapRenderingContext.prototype.transferFromImageBitmap; const cv = [...document.querySelectorAll('#migFsMapEl .leaflet-image-layer')][0]; ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function(...a){ if(this.canvas === cv) window.__vues++; return pose.apply(this, a); }; });
     await page.click('#migFsPlayBtn');
     await page.waitForTimeout(6000);
     await page.click('#migFsPlayBtn');
-    const { vues, semaine } = await page.evaluate(() => ({ vues: window.__vues.size, semaine: +document.getElementById('migFsSlider').value }));
+    const { vues, semaine } = await page.evaluate(() => ({ vues: window.__vues, semaine: +document.getElementById('migFsSlider').value }));
     const fluide = vues >= semaine * 0.6;
     ok &&= fluide;
     console.log(`${fluide ? 'OK    ' : 'DÉFAUT'} telephone  processeur /4, Sizerin flammé : ${vues} images posées pour ${semaine} semaines lues en 6 s`);

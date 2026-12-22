@@ -2534,6 +2534,8 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
     max-width:280px; padding:7px 10px; border-radius:9px; background:rgba(62,76,72,.97);
     color:#fff; font:12px/1.45 var(--sans); box-shadow:0 6px 20px rgba(0,0,0,.28); }
   #tipbox.on { opacity:1; transform:translateY(0); }
+  /* En popover dans une fenetre (app.js, montrer) : retirer le cadre et le centrage que le navigateur y met. */
+  #tipbox[popover] { inset:auto; margin:0; border:0; }
   .rar-chips { display:inline-flex; gap:3px; flex-wrap:wrap; }
   /* Une seule declaration pour les deux : le chip de filtre du birdydex et la pastille de
      palier posee partout ailleurs. Elles etaient ecrites separement et avaient deja diverge

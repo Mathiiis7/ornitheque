@@ -3999,6 +3999,17 @@ function _initInfobulle(){
     box.style.left = (x / zoom).toFixed(1) + 'px';
     box.style.top = (y / zoom).toFixed(1) + 'px';
   };
+  // Une fenetre <dialog> passe devant TOUTE la page, quel que soit le z-index : la bulle s'ouvrait derriere, et le
+  // triangle des pays semblait muet dans la fenetre d'ajout (Mathis, 2026-12-22). Dans une fenetre, elle passe en
+  // popover, le seul etage au-dessus.
+  const cacher = () => { box.classList.remove('on'); box.removeAttribute('popover'); };
+  const montrer = txt => {
+    cacher();
+    box.textContent = txt;
+    if(cible && cible.closest && cible.closest('dialog[open]') && box.showPopover){ box.setAttribute('popover', 'manual'); box.showPopover(); }
+    box.classList.add('on');
+    placer();
+  };
   document.addEventListener('mouseover', (e) => {
     dernier = { clientX: e.clientX, clientY: e.clientY };
     // Le texte a pu etre mesure avant d'avoir sa largeur definitive - une fiche encore
@@ -4028,9 +4039,7 @@ function _initInfobulle(){
     clearTimeout(minuteur);
     minuteur = setTimeout(() => {
       if(cible !== el) return;
-      box.textContent = txt;
-      box.classList.add('on');
-      placer();
+      montrer(txt);
     }, DELAI);
   });
   document.addEventListener('mousemove', (e) => {
@@ -4045,10 +4054,10 @@ function _initInfobulle(){
     const vers = e.relatedTarget;
     if(vers && vers.closest && vers.closest('[data-tip]') === cible) return;
     clearTimeout(minuteur);
-    cible = null; box.classList.remove('on');
+    cible = null; cacher();
   });
   // Le defilement laisse la boite orpheline : on la ferme.
-  window.addEventListener('scroll', () => { if(cible){ clearTimeout(minuteur); cible = null; parDoigt = false; box.classList.remove('on'); } }, true);
+  window.addEventListener('scroll', () => { if(cible){ clearTimeout(minuteur); cible = null; parDoigt = false; cacher(); } }, true);
   // Au doigt, dans la fiche espece : toucher ce qui porte une explication l'affiche, toucher ailleurs la
   // ferme. Sur iPhone, toucher un element qui n'est ni bouton ni lien n'envoie pas de survol : les reperes
   // du graphique des mois et le sens des pictos du chant etaient illisibles au telephone (Mathis,
@@ -4059,7 +4068,7 @@ function _initInfobulle(){
     const el = e.target && e.target.closest ? e.target.closest('[data-tip], [title]') : null;
     const dansFiche = el && el.closest('.sm-box') && !el.closest('button, a[href], select, input, summary, label, [role=button]');
     if(!dansFiche){
-      if(cible){ clearTimeout(minuteur); cible = null; parDoigt = false; box.classList.remove('on'); }
+      if(cible){ clearTimeout(minuteur); cible = null; parDoigt = false; cacher(); }
       return;
     }
     if(!el.hasAttribute('data-tip')){
@@ -4070,9 +4079,7 @@ function _initInfobulle(){
     clearTimeout(minuteur);
     cible = el; parDoigt = true;
     dernier = { clientX: e.clientX, clientY: e.clientY };
-    box.textContent = txt;
-    box.classList.add('on');
-    placer();
+    montrer(txt);
   });
 }
 if(document.body) _initInfobulle();
@@ -18763,48 +18770,55 @@ function _carteImage(e){
   mem.rendus.set(0, p);
   return p;
 }
-// Colorie une grille de rangs 1..nivMax (cadre e) et la reechantillonne en Mercator : rend {url}.
-async function _carteColorier(e, src, nivMax){
-  {
-    const W = e.w, H = e.h;
-    const nordG = _carteCadre(e)[1][0], cadre = _carteCadreAffiche(e), sud = cadre[0][0], nord = cadre[1][0];
-    const mercY = phi => Math.log(Math.tan(Math.PI / 4 + (phi * Math.PI / 180) / 2));
-    const mN = mercY(nord), mS = mercY(sud);
-    const PX = W > 900 ? 2 : 3;   // pixels par case : 2 pour une espece mondiale (~2800 px de large), 3 sinon
-    const cw = W * PX, ch = Math.round(cw * (mN - mS) / (W * CARTES_CASE * Math.PI / 180));
-    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-    const ctx = cv.getContext('2d'), out = ctx.createImageData(cw, ch), d = out.data;
-    const niv = new Float32Array(256);
-    for(let g = 1; g <= nivMax; g++) niv[g] = (g - 0.5) / nivMax;
-    // Palette precalculee en 1024 teintes (interpolation lineaire entre les 5 couleurs)
-    const pal = Array.from({ length:1024 }, (_, k) => {
-      const q = Math.min(0.9999, k / 1024) * 4, i = Math.floor(q), f = q - i;
-      return CARTES_PALETTE[i].map((c, z) => c + (CARTES_PALETTE[i + 1][z] - c) * f);
-    });
-    for(let y = 0; y < ch; y++){
-      const lat = (2 * Math.atan(Math.exp(mN - (y + 0.5) / ch * (mN - mS))) - Math.PI / 2) * 180 / Math.PI;
-      const v = ((typeof nordG === 'number' ? nordG : nord) - lat) / CARTES_CASE, jf = Math.floor(v - 0.5), fv = v - 0.5 - jf;
-      for(let x = 0; x < cw; x++){
-        // interpolation bilinaire entre les centres des 4 cases voisines ; les cases vides ne comptent pas
-        const u = (x + 0.5) / cw * W, i = Math.floor(u - 0.5), fu = u - 0.5 - i;
-        let s = 0, w = 0;
-        for(let q = 0; q < 4; q++){
-          const ii = i + (q & 1), jj = jf + (q >> 1);
-          if(ii < 0 || ii >= W || jj < 0 || jj >= H) continue;
-          const g = src[jj * W + ii];
-          if(!g) continue;
-          const wt = ((q & 1) ? fu : 1 - fu) * ((q >> 1) ? fv : 1 - fv);
-          s += niv[g] * wt; w += wt;
-        }
-        if(w < 0.35) continue;   // bord de l'aire : liseré doux plutot qu'un escalier
-        const c = pal[Math.min(1023, (s / w * 1024) | 0)], o = (y * cw + x) * 4;
-        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255 * Math.min(1, w / 0.6);
-      }
+// Colorie une grille de rangs 1..nivMax (cadre e) et la reechantillonne en Mercator : rend {w, h, d}, les pixels.
+// Rien de la page ici : cette fonction tourne aussi dans l'ouvrier de l'animation (_semOuvrier), qui la recopie.
+function _cartePixels(e, src, nivMax){
+  const W = e.w, H = e.h;
+  const nord0 = _carteCadre(e)[1][0], cadre = _carteCadreAffiche(e), sud = cadre[0][0], nord = cadre[1][0];
+  const mercY = phi => Math.log(Math.tan(Math.PI / 4 + (phi * Math.PI / 180) / 2));
+  const mN = mercY(nord), mS = mercY(sud);
+  const PX = W > 900 ? 2 : 3;   // pixels par case : 2 pour une espece mondiale (~2800 px de large), 3 sinon
+  const cw = W * PX, ch = Math.round(cw * (mN - mS) / (W * CARTES_CASE * Math.PI / 180));
+  const d = new Uint8ClampedArray(cw * ch * 4);
+  const niv = new Float32Array(256);
+  for(let g = 1; g <= nivMax; g++) niv[g] = (g - 0.5) / nivMax;
+  // Palette precalculee en 1024 teintes (interpolation lineaire entre les 5 couleurs)
+  const pal = Array.from({ length:1024 }, (_, k) => {
+    const q = Math.min(0.9999, k / 1024) * 4, i = Math.floor(q), f = q - i;
+    return CARTES_PALETTE[i].map((c, z) => c + (CARTES_PALETTE[i + 1][z] - c) * f);
+  });
+  // Case de gauche et poids de chaque colonne : les memes a toutes les lignes.
+  const colI = new Int32Array(cw), colF = new Float64Array(cw);
+  for(let x = 0; x < cw; x++){ const u = (x + 0.5) / cw * W; colI[x] = Math.floor(u - 0.5); colF[x] = u - 0.5 - colI[x]; }
+  for(let y = 0; y < ch; y++){
+    const lat = (2 * Math.atan(Math.exp(mN - (y + 0.5) / ch * (mN - mS))) - Math.PI / 2) * 180 / Math.PI;
+    const v = (nord0 - lat) / CARTES_CASE, jf = Math.floor(v - 0.5), fv = v - 0.5 - jf;
+    const haut = jf >= 0 && jf < H ? jf * W : -1, bas = jf + 1 >= 0 && jf + 1 < H ? (jf + 1) * W : -1;
+    for(let x = 0; x < cw; x++){
+      // interpolation bilinaire entre les centres des 4 cases voisines ; les cases vides ne comptent pas
+      const i = colI[x], fu = colF[x], g0 = i >= 0, g1 = i + 1 < W;
+      const a = haut >= 0 && g0 ? src[haut + i] : 0, b = haut >= 0 && g1 ? src[haut + i + 1] : 0;
+      const c0 = bas >= 0 && g0 ? src[bas + i] : 0, c1 = bas >= 0 && g1 ? src[bas + i + 1] : 0;
+      if(!(a | b | c0 | c1)) continue;
+      let s = 0, w = 0, wt;
+      if(a){ wt = (1 - fu) * (1 - fv); s += niv[a] * wt; w += wt; }
+      if(b){ wt = fu * (1 - fv); s += niv[b] * wt; w += wt; }
+      if(c0){ wt = (1 - fu) * fv; s += niv[c0] * wt; w += wt; }
+      if(c1){ wt = fu * fv; s += niv[c1] * wt; w += wt; }
+      if(w < 0.35) continue;   // bord de l'aire : liseré doux plutot qu'un escalier
+      const c = pal[Math.min(1023, (s / w * 1024) | 0)], o = (y * cw + x) * 4;
+      d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255 * Math.min(1, w / 0.6);
     }
-    ctx.putImageData(out, 0, 0);
-    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    return { url:URL.createObjectURL(blob) };
   }
+  return { w:cw, h:ch, d };
+}
+// La carte de l'annee : les memes pixels, en image PNG. Rend {url}.
+async function _carteColorier(e, src, nivMax){
+  const r = _cartePixels(e, src, nivMax);
+  const cv = document.createElement('canvas'); cv.width = r.w; cv.height = r.h;
+  cv.getContext('2d').putImageData(new ImageData(r.d, r.w, r.h), 0, 0);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  return { url:URL.createObjectURL(blob) };
 }
 // Teinte de l'aire estimee (t : son cadre), meme reprojection que _carteImage. Elle est posee SOUS la carte
 // et seulement hors des cases colorees de l'annee : au bord commun, son opacite suit sa part des poids,
@@ -18989,72 +19003,135 @@ function _semLibelle(s){
     : `${d.getDate()} ${CARTES_MOIS[d.getMonth()]} - ${f.getDate()} ${CARTES_MOIS[f.getMonth()]}`;
 }
 // Effort par semaine, 4 semaines par octet (2 bits chacune) : lu une fois, garde pour toutes les especes.
-let _effortSem = null;
-function _effortSemaine(){
-  if(!_effortSem) _effortSem = _carteLireGris(`${CARTES_BASE}/effort-s.png?v=${CARTES_SEM_VERSION}`).catch(() => { _effortSem = null; return null; });
-  return _effortSem;
-}
-// Une espece a la fois : la pile lue, le nombre de periodes, les images coloriees (frequence 'f', gris 'g').
-let _semMem = { code:null, pile:null, rendus:new Map() };
-function _semOuvrir(e){
-  if(_semMem.code !== e.code){
-    for(const p of _semMem.rendus.values()) p.then(r => r && URL.revokeObjectURL(r.url)).catch(() => {});
-    _semMem = { code:e.code, pile:_carteLireGris(`${CARTES_BASE}/${e.code}-s.png?v=${CARTES_SEM_VERSION}`), rendus:new Map() };
-  }
-  return _semMem;
-}
 // Periode de la pile pour la semaine s : elle-meme, ou son mois pour une pile de 12 (milieu de la semaine).
 const _semPeriode = (P, s) => P === 12 ? new Date(2027, 0, 7 * s + 4).getMonth() : s;
-async function _semGrille(e, s){
-  const pile = await _semOuvrir(e).pile, T = e.w * e.h, P = Math.round(pile.length / T);
-  const q = _semPeriode(P, s);
+function _semGrille(e, pile, s){
+  const T = e.w * e.h, q = _semPeriode(Math.round(pile.length / T), s);
   return pile.subarray(q * T, (q + 1) * T);
 }
-function _semImage(e, s){
-  const mem = _semOuvrir(e), cle = 'f' + s;
-  if(!mem.rendus.has(cle)) mem.rendus.set(cle, _semGrille(e, s).then(g => _carteColorier(e, g, CARTES_SEM_NIV)));
-  return mem.rendus.get(cle);
-}
-// Gris ou l'oiseau manque : case prospectee (effort 2) sans rang pour l'espece ; rend null si l'effort n'a pas
-// pu etre lu. Choix de Mathis le 2026-10-27 : un seul gris, ADOUCI (voir la boucle). En carres nets avec un second gris « peu prospecte » (effort 1, encore dans le fichier),
-// une semaine donnait un damier mouchete : trop peu d'observations par case et par semaine.
+// Gris ou l'oiseau manque : case prospectee (effort 2) sans rang pour l'espece. Choix de Mathis le 2026-10-27 :
+// un seul gris, ADOUCI (voir la boucle). En carres nets avec un second gris « peu prospecte » (effort 1, encore
+// dans le fichier), une semaine donnait un damier mouchete : trop peu d'observations par case et par semaine.
 // Le gris couvre le MONDE (cadre MIG_GRIS_CADRE, de 85 N a 85 S comme la carte), pas le seul cadre de l'espece :
 // borne a ce cadre, il s'arretait net au milieu des Etats-Unis (vu par Mathis le 2026-10-27). Un pixel par case :
 // a 2 ou 3, l'image du monde aurait fait 8 a 19 millions de pixels a colorier chaque semaine.
 const MIG_GRIS_CADRE = { i0:0, j0:20, w:1440, h:680 };
-function _semGris(e, s){
-  const mem = _semOuvrir(e), cle = 'g' + s;
-  if(!mem.rendus.has(cle)) mem.rendus.set(cle, (async () => {
-    const [g, eff] = await Promise.all([_semGrille(e, s), _effortSemaine()]);
-    if(!eff) return null;
-    const NI = 1440, N = NI * 720, bloc = (s >> 2) * N, dec = (s & 3) * 2;
-    const M = MIG_GRIS_CADRE, W = M.w, H = M.h, cadre = _carteCadre(M), sud = cadre[0][0], nord = cadre[1][0];
-    const mercY = phi => Math.log(Math.tan(Math.PI / 4 + (phi * Math.PI / 180) / 2));
-    const mN = mercY(nord), mS = mercY(sud);
-    const PX = 1;
-    const cw = W * PX, ch = Math.round(cw * (mN - mS) / (W * CARTES_CASE * Math.PI / 180));
-    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-    const ctx = cv.getContext('2d'), out = ctx.createImageData(cw, ch), d = out.data;
-    // Case la plus proche, un pixel par case : c'est le navigateur qui adoucit en agrandissant l'image (sauf en
-    // « Rendu net », voulu). Calculer l'adoucissement soi-meme sur le monde faisait sauter des semaines a la
-    // lecture au telephone (2 images posees sur 20, processeur ralenti 4 fois).
-    for(let y = 0; y < ch; y++){
-      const lat = (2 * Math.atan(Math.exp(mN - (y + 0.5) / ch * (mN - mS))) - Math.PI / 2) * 180 / Math.PI;
-      const J = M.j0 + Math.min(H - 1, Math.floor((nord - lat) / CARTES_CASE));
-      const ligne = bloc + J * NI, je = J - e.j0, dansJ = je >= 0 && je < e.h;
-      for(let x = 0; x < cw; x++){
-        if(((eff[ligne + x] >> dec) & 3) !== 2) continue;
-        const ie = x - e.i0;
-        if(dansJ && ie >= 0 && ie < e.w && g[je * e.w + ie]) continue;   // l'oiseau est note ici
-        const o = (y * cw + x) * 4;
-        d[o] = MIG_GRIS[0]; d[o + 1] = MIG_GRIS[1]; d[o + 2] = MIG_GRIS[2]; d[o + 3] = MIG_GRIS_ALPHA;
-      }
+function _grisPixels(e, g, eff, s){
+  const NI = 1440, N = NI * 720, bloc = (s >> 2) * N, dec = (s & 3) * 2;
+  const M = MIG_GRIS_CADRE, H = M.h, cw = M.w, cadre = _carteCadre(M), sud = cadre[0][0], nord = cadre[1][0];
+  const mercY = phi => Math.log(Math.tan(Math.PI / 4 + (phi * Math.PI / 180) / 2));
+  const mN = mercY(nord), mS = mercY(sud);
+  const ch = Math.round(cw * (mN - mS) / (cw * CARTES_CASE * Math.PI / 180));
+  const d = new Uint8ClampedArray(cw * ch * 4);
+  // Case la plus proche, un pixel par case : c'est le navigateur qui adoucit en agrandissant l'image (sauf en
+  // « Rendu net », voulu).
+  for(let y = 0; y < ch; y++){
+    const lat = (2 * Math.atan(Math.exp(mN - (y + 0.5) / ch * (mN - mS))) - Math.PI / 2) * 180 / Math.PI;
+    const J = M.j0 + Math.min(H - 1, Math.floor((nord - lat) / CARTES_CASE));
+    const ligne = bloc + J * NI, je = J - e.j0, dansJ = je >= 0 && je < e.h;
+    for(let x = 0; x < cw; x++){
+      if(((eff[ligne + x] >> dec) & 3) !== 2) continue;
+      const ie = x - e.i0;
+      if(dansJ && ie >= 0 && ie < e.w && g[je * e.w + ie]) continue;   // l'oiseau est note ici
+      const o = (y * cw + x) * 4;
+      d[o] = MIG_GRIS[0]; d[o + 1] = MIG_GRIS[1]; d[o + 2] = MIG_GRIS[2]; d[o + 3] = MIG_GRIS_ALPHA;
     }
-    ctx.putImageData(out, 0, 0);
-    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    return { url:URL.createObjectURL(blob) };
-  })());
-  return mem.rendus.get(cle);
+  }
+  return { w:cw, h:ch, d };
+}
+// Les images de l'animation se calculent dans un OUVRIER, un fil a part de la page (Mathis, 2026-12-22 : « ca bug
+// encore pas mal c lent »). Avant, la page lisait, coloriait puis compressait en PNG chaque semaine elle-meme et se
+// figeait a chaque fois : 50 semaines sur 52 a l'ordinateur, jusqu'a 0,67 s ; au telephone (processeur ralenti
+// 4 fois), 1,4 s par semaine au lieu de 0,3. Mesure : outils/verif/_mesure-migration.mjs.
+// Un travail : m = { e, s, couche:'f' (frequence) ou 'g' (gris), pile, effort (adresses) }, rend {bmp}, une image
+// prete a montrer : la poser depuis ses pixels (putImageData) prenait encore 58 ms a la page au telephone. {w, h, d},
+// les pixels, pour un navigateur trop ancien.
+const _semLus = { pile:null, urlPile:'', effort:null };
+async function _semTravail(m, lire){
+  if(_semLus.urlPile !== m.pile){
+    const p = _semLus.pile = lire(m.pile); _semLus.urlPile = m.pile;
+    p.catch(() => { if(_semLus.pile === p) _semLus.urlPile = ''; });
+  }
+  if(!_semLus.effort){ const p = _semLus.effort = lire(m.effort); p.catch(() => { _semLus.effort = null; }); }
+  const effort = _semLus.effort, g = _semGrille(m.e, await _semLus.pile, m.s);
+  const r = m.couche === 'g' ? _grisPixels(m.e, g, await effort, m.s) : _cartePixels(m.e, g, CARTES_SEM_NIV);
+  return typeof ImageBitmapRenderingContext === 'function' ? { bmp:await createImageBitmap(new ImageData(r.d, r.w, r.h)) } : r;
+}
+// _carteLireGris pour l'ouvrier, qui n'a ni Image ni document : memes tranches.
+async function _semLireHorsPage(url){
+  const r = await fetch(url); if(!r.ok) throw new Error(url);
+  const img = await createImageBitmap(await r.blob());
+  const W = img.width, H = img.height, o = new Uint8Array(W * H), T = Math.max(1, Math.min(H, Math.floor(4e6 / W)));
+  const g = new OffscreenCanvas(W, T).getContext('2d', { willReadFrequently:true });
+  for(let y0 = 0; y0 < H; y0 += T){
+    const t = Math.min(T, H - y0);
+    g.clearRect(0, 0, W, T); g.drawImage(img, 0, y0, W, t, 0, 0, W, t);
+    const d = g.getImageData(0, 0, W, t).data, base = y0 * W;
+    for(let k = 0; k < W * t; k++) o[base + k] = d[k * 4];
+  }
+  img.close();
+  return o;
+}
+// L'ouvrier est fait des fonctions ci-dessus, recopiees : pas de second fichier a versionner. undefined : pas encore
+// essaye ; null : impossible ici (iPhone d'avant iOS 16.4), la page calcule elle-meme avec les memes fonctions.
+let _semFil;
+function _semOuvrier(){
+  if(_semFil !== undefined) return _semFil;
+  _semFil = null;
+  if(typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null;
+  try{
+    const consts = { CARTES_CASE, CARTES_LAT_MAX, CARTES_PALETTE, CARTES_SEM_NIV, MIG_GRIS, MIG_GRIS_ALPHA, MIG_GRIS_CADRE };
+    const code = Object.entries(consts).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};`).join('\n')
+      + `\nconst _semLus = { pile:null, urlPile:'', effort:null };\nconst _semPeriode = ${_semPeriode};\n`
+      + [_carteCadre, _carteCadreAffiche, _cartePixels, _semGrille, _grisPixels, _semTravail, _semLireHorsPage].join('\n')
+      + `\nonmessage = async ev => { try{ const r = await _semTravail(ev.data, _semLireHorsPage); postMessage(r, [r.bmp || r.d.buffer]); }catch(err){ postMessage({ rate:String(err) }); } };`;
+    const url = URL.createObjectURL(new Blob([code], { type:'text/javascript' }));
+    _semFil = new Worker(url);
+  }catch(_){ _semFil = null; }
+  return _semFil;
+}
+// Un travail a la fois. Un echec de l'ouvrier (refuse, memoire) le met de cote : la page prend le relais.
+function _semCalcule(m){
+  const fil = _semOuvrier();
+  if(!fil) return _semTravail(m, _carteLireGris);
+  return new Promise((ok, ko) => {
+    const relais = () => { fil.terminate(); _semFil = null; _semTravail(m, _carteLireGris).then(ok, ko); };
+    fil.onmessage = ev => { if(ev.data.rate) relais(); else ok(ev.data); };
+    fil.onerror = relais;
+    fil.postMessage(m);
+  });
+}
+// La file d'une animation : garder(liste de semaines) dit ce qui sert encore, dans l'ordre ; le reste s'oublie,
+// calcule ou pas (une semaine mondiale pese 30 Mo). Sans cela, glisser le curseur empilait 8 images par cran.
+function _semFile(e){
+  const abs = u => new URL(u, location.href).href;
+  const base = { e:{ i0:e.i0, j0:e.j0, w:e.w, h:e.h }, pile:abs(`${CARTES_BASE}/${e.code}-s.png?v=${CARTES_SEM_VERSION}`), effort:abs(`${CARTES_BASE}/effort-s.png?v=${CARTES_SEM_VERSION}`) };
+  const jobs = new Map();
+  let occupe = false, ferme = false;
+  // Une image montree est cedee a l'ecran (r.pris) : elle ne resservira pas. Une image jamais montree se rend.
+  const lache = j => { j.perdu = true; if(j.r && !j.r.pris) j.r.bmp?.close(); };
+  const avance = async () => {
+    if(occupe || ferme) return;
+    const j = [...jobs.values()].find(x => !x.lance); if(!j) return;
+    occupe = j.lance = true;
+    try{ j.r = await _semCalcule({ ...base, s:j.s, couche:j.couche }); if(j.perdu) lache(j); j.ok(j.r); }catch(err){ j.ko(err); }
+    occupe = false; avance();
+  };
+  return {
+    garder(semaines){
+      const anciens = new Map(jobs); jobs.clear();
+      for(const s of semaines) for(const couche of ['f', 'g']){
+        const cle = couche + s; let j = anciens.get(cle);
+        if(j && j.r?.pris && s !== semaines[0]) j = null;
+        if(!j){ j = { s, couche }; j.p = new Promise((ok, ko) => { j.ok = ok; j.ko = ko; }); j.p.catch(() => {}); }
+        jobs.set(cle, j);
+      }
+      for(const [cle, j] of anciens) if(jobs.get(cle) !== j) lache(j);
+      avance();
+    },
+    image: (s, couche) => jobs.get(couche + s).p,
+    fermer(){ ferme = true; jobs.forEach(lache); jobs.clear(); },
+  };
 }
 // Courbe de passage de la zone affichee, demandee en direct a iNaturalist (choix de Mathis le 2026-10-26,
 // branchee le 2026-10-27 apres lecture de leurs conditions du 11/07/2023 : rien n'interdit l'usage par un
@@ -19160,7 +19237,9 @@ async function _openMigrationFullscreen(sci){
       <div style="padding:4px 20px 12px; font-size:14px; color:var(--ink-3);">${source}</div>
     </div>`;
   document.body.appendChild(modal);
+  let file = null;   // les images de l'animation (_semFile), ouverte avec la carte
   const closeModal = () => {
+    file?.fermer();
     if(_migFsPlay){ clearInterval(_migFsPlay); _migFsPlay = null; }
     if(_migFsMap){ try{ _migFsMap.remove(); }catch(_){} _migFsMap = null; }
     if(window._migFsResizeObs){ try{ window._migFsResizeObs.disconnect(); }catch(_){} window._migFsResizeObs = null; }
@@ -19206,10 +19285,24 @@ async function _openMigrationFullscreen(sci){
       window._migFsResizeObs = new ResizeObserver(() => recalcMinZoom());
       window._migFsResizeObs.observe(mapEl);
     }catch(_){}
-    // Chaque semaine se colorie a la demande (une centaine de ms) et l'on prepare les trois suivantes :
-    // colorier les 52 a l'ouverture prendrait plusieurs secondes, bien plus au telephone. L'image affichee est
-    // celle de la semaine demandee au moment ou elle est prete, jamais une image en retard.
-    let overlay = null, gris = null, demande = 0, affichee = -1;
+    // Chaque semaine se calcule a la demande dans l'ouvrier, avec les deux suivantes d'avance. L'image affichee est
+    // celle de la semaine demandee au moment ou elle est prete, jamais une image en retard. Une couche = un canvas
+    // pose une fois et redessine : en changeant d'image PNG, le navigateur devait la decompresser a chaque semaine.
+    // svgOverlay : la couche de Leaflet qui accepte un element deja fait ; elle ignore zIndex, d'ou setZIndex.
+    let demande = 0, affichee = -1;
+    file = _semFile(entry);
+    const couches = {};
+    const pose = (nom, r, cadre, opacity, z) => {
+      let c = couches[nom];
+      if(!c){
+        const cv = document.createElement('canvas');
+        if(!r.bmp){ cv.width = r.w; cv.height = r.h; }
+        c = couches[nom] = { ctx:cv.getContext(r.bmp ? 'bitmaprenderer' : '2d'), lay:L.svgOverlay(cv, cadre, { opacity, interactive:false, className:'sharp-overlay' }).addTo(carte).setZIndex(z) };
+      }
+      if(c.montre === r) return;
+      if(r.bmp) c.ctx.transferFromImageBitmap(r.bmp); else c.ctx.putImageData(new ImageData(r.d, r.w, r.h), 0, 0);
+      r.pris = true; c.montre = r;
+    };
     const cadre = _carteCadre(entry);
     // Courbe iNaturalist : redemandee quand la carte s'est posee (500 ms sans mouvement), la reponse la plus
     // recente seule est dessinee ; changer de semaine ne deplace que la bande pale.
@@ -19242,19 +19335,21 @@ async function _openMigrationFullscreen(sci){
     });
     const setFrame = async i => {
       demande = i;
+      file.garder([i, (i + 1) % 52, (i + 2) % 52]);
       label.textContent = _semLibelle(i);
       const bande = courbeBox.querySelector('#migFsGraphe rect');
       if(bande) bande.setAttribute('x', String(i / 52 * 100));
       try{
-        const [r, rg] = await Promise.all([_semImage(entry, i), _semGris(entry, i).catch(() => null)]);
+        const pr = file.image(i, 'f'), pg = file.image(i, 'g').catch(() => null);
+        // A l'ouverture, les couleurs n'attendent pas le gris ; ensuite les deux changent ensemble.
+        if(!couches.f){ const r = await pr; if(_migFsMap !== carte || demande !== i) return; pose('f', r, cadre, 0.78, 2); }
+        const [r, rg] = await Promise.all([pr, pg]);
         if(_migFsMap !== carte || demande !== i) return;
+        pose('f', r, cadre, 0.78, 2);
+        if(rg) pose('g', rg, _carteCadre(MIG_GRIS_CADRE), 1, 1);
+        else { if(couches.g){ carte.removeLayer(couches.g.lay); delete couches.g; } modal.querySelector('#migFsGrisLeg').hidden = true; }
         affichee = i;
-        if(rg){ if(gris) gris.setUrl(rg.url); else gris = L.imageOverlay(rg.url, _carteCadre(MIG_GRIS_CADRE), { interactive:false, className:'sharp-overlay', zIndex:1 }).addTo(carte); }
-        else { if(gris){ carte.removeLayer(gris); gris = null; } modal.querySelector('#migFsGrisLeg').hidden = true; }
-        if(overlay) overlay.setUrl(r.url);
-        else overlay = L.imageOverlay(r.url, cadre, { opacity:0.78, interactive:false, className:'sharp-overlay', zIndex:2 }).addTo(carte);
       }catch(_){}
-      for(let k = 1; k <= 3; k++){ const s = (i + k) % 52; _semImage(entry, s).catch(() => {}); _semGris(entry, s).catch(() => {}); }
     };
     setFrame(0);
     slider.addEventListener('input', () => setFrame(+slider.value));
