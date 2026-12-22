@@ -18579,12 +18579,17 @@ async function _renderSpeciesTraitsCard(key){
   box.hidden = true;
   box.innerHTML = '';
   const k = (key||'').toLowerCase().trim();
+  box.dataset.sci = k;   // oiseau suivant ouvert pendant l'attente : sa fiche ne doit pas recevoir ces traits-ci
   if(!k) return;
-  const traits = await _loadAvonetTraits();
+  const [traits] = await Promise.all([_loadAvonetTraits(), _habitatsPrets() ? null : _chargerHabitats().catch(() => null)]);
+  if(box.dataset.sci !== k) return;
   // Fallback via alias si nom scientifique split apres compilation Avonet 2022
   // (ex Cecropis rufula = Cecropis daurica pre-split).
-  const t = _traitsDe(traits, k);
-  if(!t){ return; }
+  // Les MILIEUX_MONTRES premiers milieux seulement : BIRDBASE les classe par ordre de preference, couper par la fin
+  // retire le plus marginal.
+  const habs = (habitatsOf(k) || []).slice(0, MILIEUX_MONTRES);
+  const avonet = _traitsDe(traits, k), t = avonet || {};
+  if(!avonet && !habs.length) return;
   // Labels courts pour les axes categoriels
   const MIG = { 1:'🏃 Sédentaire', 2:'🚶 Migration partielle', 3:'✈️ Migrateur total' };
   const TL  = { C:'🥩 Carnivore', H:'🌿 Herbivore', O:'🍽️ Omnivore', S:'🦴 Charognard' };
@@ -18594,6 +18599,7 @@ async function _renderSpeciesTraitsCard(key){
   // Check async si l'espece a des cartes par semaine -> bouton anim plein ecran
   let hasMonthly = false;
   try{ hasMonthly = !!_carteEntry(await _loadSemIndex(), k); }catch(_){}
+  if(box.dataset.sci !== k) return;
   const animBtn = hasMonthly ? ` <button type="button" class="mig-fs-btn" data-sci="${esc(k)}" title="Animation migration en plein écran" style="margin-left:8px; padding:2px 8px; font-size:14px; border:none; background:var(--accent); color:var(--sur-accent); border-radius:4px; cursor:pointer; font-weight:600;">🎞️ Animation</button>` : '';
   if(t.mi && MIG[t.mi])   ecoLines.push({ k:'Migration',      v: MIG[t.mi] + animBtn });
   if(t.tl && TL[t.tl]){
@@ -18629,19 +18635,21 @@ async function _renderSpeciesTraitsCard(key){
   if(t.wi != null)   morphLines.push({ k:'Aile',         v: `${cm(t.wi)} cm`, hint:'Longueur de l\'aile pliée, du poignet à l\'extrémité de la plus grande rémige' });
   if(t.bl != null)   morphLines.push({ k:'Bec (culmen)', v: `${cm(t.bl)} cm`, hint:'Culmen : arête supérieure du bec, du front à la pointe. Mesure standard pour comparer la taille des becs' });
   if(t.tail != null) morphLines.push({ k:'Queue',        v: `${cm(t.tail)} cm`, hint:'Longueur de la queue, base à extrémité de la plus longue rectrice' });
-  if(!ecoLines.length && !morphLines.length) return;
+  if(!ecoLines.length && !morphLines.length && !habs.length) return;
   // Les deux sections sont ecrites dans le meme corps - mesure : 13 px, graisse 600, hauteur
   // de ligne 16,6 des deux cotes. Ce qui donnait a l'ecologie l'air d'etre ecrite plus gros,
   // c'est son emoji de tete : a taille egale, un emoji occupe plus de place qu'une lettre. On
   // le rend donc un cran plus petit, et les deux blocs se lisent enfin pareil.
   const petitEmoji = (v) => String(v).replace(/^(\p{Extended_Pictographic}️?)\s*/u,
     '<span style="font-size:.82em; vertical-align:1px;">$1</span> ');
+  if(habs.length) ecoLines.unshift({ k:habs.length > 1 ? 'Milieux' : 'Milieu',
+    v:`<span class="sm-milieux">${habs.map(h => `<span>${petitEmoji(esc(HABITAT_LABELS[h] || h))}</span>`).join('')}</span>` });
   const renderLine = ({k, v, hint}) => `<div style="display:flex; justify-content:space-between; gap:12px; padding:3px 0; font-size:14px;"><span style="color:var(--ink-3);${hint?' cursor:help;':''}"${hint?` data-tip="${esc(hint)}"`:''}>${esc(k)}</span><span style="color:var(--ink); font-weight:600; text-align:right;">${petitEmoji(v)}</span></div>`;
   // Le radar redit ces chiffres (Mathis, 2026-10-31) : les lignes ne restent que pour un oiseau sans radar.
   const poids = t.ma >= 1000 ? `${(t.ma / 1000).toLocaleString('fr-FR', { maximumFractionDigits:1 })} kg` : `${round(t.ma)} g`;   // « 111000 g » pour l'autruche
-  const radarMorpho = _morphoRadarHtml(t, traits, c => c === 'ma' ? poids : `${cm(t[c])} cm`);
+  const radarMorpho = morphLines.length && _morphoRadarHtml(t, traits, c => c === 'ma' ? poids : `${cm(t[c])} cm`);
   box.innerHTML = `
-    <div class="sm-card-title" style="display:flex; align-items:center; gap:8px;">Traits <span style="font-size:14px; color:var(--ink-3); text-transform:none; font-weight:400; letter-spacing:0;">- Avonet (Tobias et al. 2022)</span></div>
+    <div class="sm-card-title" style="display:flex; align-items:center; gap:8px;">Traits <span style="font-size:14px; color:var(--ink-3); text-transform:none; font-weight:400; letter-spacing:0;">- ${[avonet && 'Avonet (Tobias et al. 2022)', habs.length && 'milieux BIRDBASE (2025)'].filter(Boolean).join(', ')}</span></div>
     ${ecoLines.length ? `
       <div style="margin-top:4px;">
         <div style="font-size:13px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.5px; font-weight:700; margin-bottom:4px;">Écologie</div>
@@ -19383,16 +19391,8 @@ function _renderSpeciesInfoChips(key){
   // « reposting » au sens de la section 4 des conditions de l'IUCN, et demande leur
   // autorisation ecrite prealable - que nous n'avons pas. Le fait que la donnee venait de
   // Wikipedia (statut France) et de GBIF (statut mondial) ne change pas ce qui etait affiche.
-  // Famille + habitats
+  // La famille seule : les milieux sont dans le bloc Traits (Mathis, 2026-12-23 : « j'aime pas que ca soit affiché la »).
   const fam = familyOf(key); if(fam) chips.push(`<span class="chip" title="Famille taxonomique">${esc(fam)}</span>`);
-  const habs = (typeof habitatsOf === 'function') ? habitatsOf(key) : null;
-  if(Array.isArray(habs)){
-    // Seulement les MILIEUX_MONTRES premiers : BIRDBASE les classe par ordre de preference,
-    // donc couper par la fin retire le plus marginal. Mesure du 2026-09-30 sur les 610
-    // oiseaux de France : 4,03 milieux par oiseau, et 107 d'entre eux en ont 6 ou plus, ce
-    // qui remplissait quatre rangees de pastilles au telephone.
-    for(const h of habs.slice(0, MILIEUX_MONTRES)){ const lbl = (typeof HABITAT_LABELS === 'object' && HABITAT_LABELS[h]) ? HABITAT_LABELS[h] : h; chips.push(`<span class="chip">${esc(lbl)}</span>`); }
-  }
   box.innerHTML = chips.join('');
 }
 // Mini-carte statut exotique par departement FR (ajout 2026-09-21, upgrade dep 2026-09-22).
@@ -22259,7 +22259,6 @@ function openSpeciesModal(sci){
   if(!_habitatsPrets()) _chargerHabitats().then(() => {
     if(!_habitatsPrets() || $('#smSci')?.textContent !== sci) return;
     _peindreEnteteFiche(hdr, sci);
-    _renderSpeciesInfoChips(key);
   }).catch(() => {});
   _peindreEnteteFiche(hdr, sci);
   // Restaure le dernier onglet visite (defaut : Info).
@@ -22306,7 +22305,7 @@ function _openSpeciesModalSuite(sci, key, modal, _wasOpen, _savedScroll){
     for(const a of _xaAudios){ try{ a.pause(); a.src = ''; a.load?.(); }catch(_){} }
     _xaAudios.clear();
   }
-  // Chips info : famille + habitats (rarete deplacee dans card dediee).
+  // Chips info : la famille (rarete deplacee dans card dediee).
   _renderSpeciesInfoChips(key);
   _renderSpeciesRarityCard(key);
   // Traits Avonet (ecologie + morphologie), lazy fetch au 1er open
