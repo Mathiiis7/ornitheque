@@ -1746,7 +1746,8 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
      (notes-privees/maquettes/quiz-visuel/) : une frise de 7 ronds, une grande carte pour l'etape
      choisie avec ses oiseaux en photos rondes, les autres en liste. Les reponses en grandes
      cartes photo viennent de la maquette B, a la demande de Mathis. */
-  .pc { margin-top:12px; --pc-ok:#1f9a55; --pc-ko:#d04545; }
+  .pc, .pc-serie { --pc-ok:#1f9a55; --pc-ko:#d04545; }
+  .pc { margin-top:12px; }
   .pc-ico { width:16px; height:16px; flex:none; display:block; }
   .pc-meta { font-size:14px; color:var(--ink-3); margin:4px 0 0; }
   .pc-etiq { font-size:13px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--ink-3); }
@@ -1770,19 +1771,16 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .pc-boite-desc { font-size:14px; font-weight:400; color:var(--ink-3); }
   .pc-boite-ferme { cursor:default; color:var(--ink-3); }
   /* Série de jours (qg#118, piste A, maquette notes-privees/maquettes/quiz-duolingo/) */
-  .pc-serie { padding:14px 16px; border:1px solid var(--line-2); border-radius:12px; background:var(--surface); }
-  .pc-serie-tete { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
-  .pc-serie-titre { margin:0; font:600 16px var(--sans); color:var(--ink); }
-  .pc-serie-titre b { font:700 30px/1 var(--titre); margin-right:4px; }
-  .pc-serie-record { font-size:14px; color:var(--ink-3); white-space:nowrap; }
-  .pc-semaine { list-style:none; display:flex; gap:8px; margin:12px 0 0; padding:0; }
-  .pc-jour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:14px; color:var(--ink-3); }
-  .pc-jour i { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; border:2px solid var(--line-2); box-sizing:border-box; }
-  .pc-jour.ok i { background:var(--pc-ok); border-color:var(--pc-ok); color:#fff; }
-  .pc-jour i svg { width:16px; height:16px; }
+  .pc-serie { display:flex; align-items:center; gap:12px; flex:none; align-self:flex-start; padding-top:3px; }
+  .pc-serie[hidden] { display:none; }
+  .pc-serie-nb { font-size:14px; color:var(--ink-2); white-space:nowrap; }
+  .pc-serie-nb b { color:var(--ink); }
+  .pc-serie-nb.zero .pc-ico-serie { filter:grayscale(1); opacity:.6; }
+  .pc-semaine { list-style:none; display:flex; gap:4px; margin:0; padding:0; }
+  .pc-jour { display:grid; place-items:center; width:25px; height:25px; box-sizing:border-box; border-radius:50%; border:1.5px solid var(--line-2); font-size:14px; line-height:1; color:var(--ink-3); }
   .pc-jour.ici { color:var(--ink); font-weight:700; }
-  .pc-jour.ici:not(.ok) i { border-color:var(--ink-2); border-style:dashed; }
-  .pc-serie-phrase { margin:10px 0 0; font-size:14px; color:var(--ink-2); }
+  .pc-jour.ici:not(.ok) { border-color:var(--ink-2); border-style:dashed; }
+  .pc-jour.ok { background:var(--pc-ok); border-color:var(--pc-ok); color:#fff; }
   .pc-boite-ferme:hover { background:var(--surface); }
   .pc-boite-ferme .ml-ic { filter:grayscale(1); opacity:.6; }
   /* Les parcours en lignes, comme le tableau des especes de Ma liste */
@@ -2084,16 +2082,15 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   #pcParcours .pc-bilan-ph[data-palier], #pcParcours .pc-echelon-ph[data-palier] { border-width:2px; padding:1.5px; }
   #pcParcours .pc-fiche-ph[data-palier] { border-width:5px; padding:3px; }
   .pc-ico.pc-ico-serie { display:inline-block; width:14px; height:14px; color:var(--accent-2); vertical-align:-2px; margin-right:3px; }
-  .pc-oiseaux { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; margin-top:12px; }
-  .pc-oiseau { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line-2); border-radius:14px;
-    background:var(--surface); font:inherit; color:var(--ink); text-align:left; cursor:pointer; }
-  .pc-oiseau:hover { border-color:var(--accent); }
+  .pc-oiseaux { display:flex; flex-wrap:wrap; gap:6px 10px; margin-top:10px; }
+  .pc-oiseau { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:56px; padding:4px 2px; border:0; border-radius:12px;
+    background:none; font:inherit; color:inherit; cursor:pointer; }
+  .pc-oiseau:hover { background:var(--surface-2); }
   .pc-oiseau-ph, .pc-fiche-ph, .pc-echelon-ph, .pc-gain-ph { flex:none; border-radius:50%; overflow:hidden; background:var(--surface-3); }
   .pc-oiseau-ph img, .pc-fiche-ph img, .pc-echelon-ph img, .pc-gain-ph img { width:100%; height:100%; object-fit:cover; display:block; }
   .pc-oiseau-ph { width:52px; height:52px; }
   .pc-oiseau.jamais .pc-oiseau-ph { filter:grayscale(1); opacity:.6; }
-  .pc-oiseau-txt { min-width:0; display:flex; flex-direction:column; gap:2px; }
-  .pc-oiseau-nom { font-size:15px; font-weight:600; line-height:1.25; }
+  .pc-oiseau-serie { min-height:20px; }
   .pc-oiseau-serie, .pc-bilan-serie { font-size:14px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
   .pc-bilan-serie { display:block; margin-top:1px; }
   button.pc-bilan-l { width:100%; border:0; border-bottom:1px solid var(--line); background:none; font:inherit; font-size:15px; color:var(--ink); text-align:left; cursor:pointer; }
@@ -2124,10 +2121,13 @@ body[data-map-render="sharp"] .sharp-overlay { image-rendering: pixelated; image
   .pc-gain-txt { display:flex; flex-direction:column; gap:2px; font-size:14px; color:var(--ink-2); }
   .pc-gain-txt b { font-size:16px; color:var(--ink); }
   @media (max-width:560px){
-    .pc-oiseaux { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
-    .pc-oiseau { gap:10px; padding:8px 10px; }
+    .pc-oiseaux { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:4px; }
+    .pc-oiseau { min-width:0; }
     .pc-oiseau-ph { width:44px; height:44px; }
-    .pc-oiseau-nom { font-size:14px; }
+    /* Sur la ligne du titre : la phrase d'introduction garde toute la largeur. */
+    .qz-panel > .section-head { position:relative; }
+    .pc-serie { position:absolute; right:0; top:0; gap:8px; }
+    .pc-serie-mot { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .pc-fiche-ph { width:76px; height:76px; }
     .pc-chiffres { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }

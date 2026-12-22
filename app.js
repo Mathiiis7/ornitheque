@@ -27544,7 +27544,11 @@ function _pcSerieJours(st = _pcStats()){
 function _pcEtapeFinieJour(){ const st = _pcStats(); _pcJoursAjouter(st, Infinity); _pcGarderStats(st); }
 const _pcJoursTxt = n => `${n} ${n > 1 ? 'jours' : 'jour'} d'affilée`;
 const _pcRang = n => n === 1 ? '1er' : n + 'e';
-function _pcSerieSectionHTML(){
+// En petit, en haut a droite de l'accueil du Quiz (Mathis, 2026-12-23 : « ca prend une trop grosse place ») ; ce qu'il
+// reste a faire aujourd'hui et le record se lisent au survol.
+function _pcSerieMaj(accueil){
+  const boite = document.getElementById('pcSerie'); if(!boite) return;
+  boite.hidden = !accueil; if(!accueil) return;
   const st = _pcStats(), S = _pcSerieJours(st);
   const reste = Math.max(1, PC_JOUR_QUESTIONS - S.faites);
   const phrase = S.auj ? `Journée gagnée. Reviens demain pour le ${_pcRang(S.n + 1)} jour.`
@@ -27556,16 +27560,12 @@ function _pcSerieSectionHTML(){
     const d = _pcJourDecale(i, lundi), cle = _pcJourCle(d), ok = _pcJourValide(st.jours, cle);
     const ici = cle === _pcJourCle(auj);
     const nom = d.toLocaleDateString('fr-FR', { weekday: 'long' });
-    return `<li class="pc-jour${ok ? ' ok' : ''}${ici ? ' ici' : ''}" aria-label="${nom} : ${ok ? 'gagné' : ici ? 'aujourd\'hui' : 'pas joué'}"><i aria-hidden="true">${ok ? PC_ICO.ok : ''}</i><span aria-hidden="true">${l}</span></li>`;
+    return `<li class="pc-jour${ok ? ' ok' : ''}${ici ? ' ici' : ''}" aria-label="${nom} : ${ok ? 'gagné' : ici ? 'aujourd\'hui' : 'pas joué'}"><span aria-hidden="true">${l}</span></li>`;
   }).join('');
-  return `<section class="pc-bloc pc-serie" aria-labelledby="pcSerieTitre">
-    <div class="pc-serie-tete">
-      <h3 class="pc-serie-titre" id="pcSerieTitre"><b>${S.n}</b> ${S.n > 1 ? 'jours' : 'jour'} d'affilée</h3>
-      ${S.record ? `<span class="pc-serie-record">record : ${S.record}</span>` : ''}
-    </div>
+  boite.setAttribute('data-tip', phrase + (S.record ? ` Record : ${_pcJoursTxt(S.record)}.` : ''));
+  boite.innerHTML = `<span class="pc-serie-nb${S.n ? '' : ' zero'}">${PC_ICO.serie}<b>${S.n}</b> <span class="pc-serie-mot">${S.n > 1 ? 'jours' : 'jour'} d'affilée</span></span>
     <ol class="pc-semaine" aria-label="Cette semaine">${ronds}</ol>
-    <p class="pc-serie-phrase">${phrase}</p>
-  </section>`;
+    <span class="visually-hidden">${phrase}</span>`;
 }
 // Rend le palier gagne par cette reponse, ou 0. compte : la reponse a ete donnee sans aide
 // (_pcQuestionCompte) ; sinon la reponse va dans la reussite et les confusions, mais
@@ -27589,6 +27589,7 @@ function _pcNoterReponse(cible, juste, choisi, compte){
   return apres > avant ? apres : 0;
 }
 // ---------- Paliers par oiseau (qg#58) ----------
+// Affiche « niveau » depuis le 2026-12-23 (« le terme palier est pas clair », Mathis) ; le code garde palier.
 // Un palier par oiseau, gagne sur la meilleure serie de bonnes reponses d'affilee et garde
 // ensuite, comme dans Syrinx (Mathis le 2026-10-18). Pas une medaille : un anneau de la couleur
 // du palier autour du rond de l'oiseau. Maquette notes-privees/maquettes/quiz-paliers/ : couleurs
@@ -27637,7 +27638,7 @@ function _pcAnneauAttrs(sci, st, n = _pcPalier(_pcSerie(sci, st)[1])){
 // La couleur ne s'entend pas : le nom du palier, pour les lecteurs d'ecran.
 function _pcPalierLu(sci, st){
   const n = _pcPalier(_pcSerie(sci, st)[1]);
-  return n ? `<span class="visually-hidden">, palier ${esc(PC_PALIERS[n - 1].nom)}</span>` : '';
+  return n ? `<span class="visually-hidden">, niveau ${esc(PC_PALIERS[n - 1].nom)}</span>` : '';
 }
 // Un chant qui ne vient pas se dit a l'ecran : sans cela, le bouton restait sur « pause » devant un
 // silence, sans un mot, si xeno-canto ne repondait pas (mesure le 2026-10-31).
@@ -27667,26 +27668,23 @@ function _pcSonSurveille(box){
     a.addEventListener('pause', () => clearTimeout(attente));
   });
 }
-// La serie en cours et le record, sous le nom d'un oiseau.
-function _pcSerieTxt(sci, st){
-  const [cur, rec] = _pcSerie(sci, st);
-  if(!((st.esp[sci] || [])[0] || 0)) return 'Pas encore entendu';
-  // Entendu mais jamais trouve : « 0 · record 0 » ne disait rien.
-  return rec ? `${PC_ICO.serie}${cur} · record ${rec}` : 'Pas encore reconnu';
-}
-// Sur l'accueil, entre l'entrainement et les parcours : un oiseau par carte, qui ouvre sa fiche.
+// En bas de l'accueil : un rond par oiseau, qui ouvre sa fiche. En cartes avec nom et record jusqu'au 2026-12-23
+// (« ca prend trop de place », Mathis) ; le nom et le record se lisent au survol et dans la fiche.
 function _pcOiseauxSectionHTML(){
   const st = _pcStats();
   const avec = PC_ENTR_ESPECES.filter(sci => _pcPalier(_pcSerie(sci, st)[1])).length;
   const cartes = PC_ENTR_ESPECES.map(sci => {
     const vus = (st.esp[sci] || [])[0] || 0;
-    return `<button type="button" class="pc-oiseau${vus ? '' : ' jamais'}" data-pc-oiseau="${esc(sci)}">
+    const [cur, rec] = _pcSerie(sci, st), nom = _pcNomFr(sci);
+    const etat = !vus ? 'pas encore entendu' : rec ? `${cur} d'affilée, record ${rec}` : 'pas encore reconnu';
+    return `<button type="button" class="pc-oiseau${vus ? '' : ' jamais'}" data-pc-oiseau="${esc(sci)}" data-tip="${esc(nom)} : ${etat}">
       <span class="pc-oiseau-ph" data-pc-vign="${esc(sci)}"${_pcAnneauAttrs(sci, st)}></span>
-      <span class="pc-oiseau-txt"><span class="pc-oiseau-nom">${esc(_pcNomFr(sci))}${_pcPalierLu(sci, st)}</span><span class="pc-oiseau-serie">${_pcSerieTxt(sci, st)}</span></span>
+      <span class="visually-hidden">${esc(nom)}${_pcPalierLu(sci, st)} : ${etat}</span>
+      <span class="pc-oiseau-serie" aria-hidden="true">${rec ? PC_ICO.serie + cur : ''}</span>
     </button>`;
   }).join('');
   return `<section class="pc-bloc" aria-labelledby="pcOiseauxTitre">
-    <h3 class="bloc-titre" id="pcOiseauxTitre">Mes oiseaux <span class="bloc-titre-note">· ${avec} sur ${PC_ENTR_ESPECES.length} ${avec > 1 ? 'ont' : 'a'} un palier</span></h3>
+    <h3 class="bloc-titre" id="pcOiseauxTitre">Mes oiseaux <span class="bloc-titre-note">· ${avec} sur ${PC_ENTR_ESPECES.length} ${avec > 1 ? 'ont' : 'a'} un niveau</span></h3>
     <div class="pc-oiseaux">${cartes}</div>
   </section>`;
 }
@@ -27704,7 +27702,7 @@ function _pcRenderOiseau(box){
   const prog = suiv
     ? `<span>Série en cours : <b>${cur}</b> d'affilée. Encore <b>${suiv.seuil - cur}</b> pour ${esc(suiv.nom)}.</span>
        <span class="pc-barre" aria-hidden="true"><i style="width:${(cur / suiv.seuil * 100).toFixed(1)}%"></i></span>`
-    : `<span>Série en cours : <b>${cur}</b> d'affilée. Tous les paliers sont gagnés.</span>`;
+    : `<span>Série en cours : <b>${cur}</b> d'affilée. Tous les niveaux sont gagnés.</span>`;
   // La regle de _pcQuestionCompte, dite au joueur : sans elle, une serie qui ne bouge pas
   // ressemble a une panne (indices visibles par defaut).
   const regle = `<p class="pc-meta">Seules comptent les réponses sans aide dans les parcours, à partir de ${PC_PALIER_MIN_OISEAUX}&nbsp;oiseaux : chant vers nom ou nom à écrire, indices masqués. L'entraînement ne compte pas.</p>`;
@@ -27716,7 +27714,7 @@ function _pcRenderOiseau(box){
     <div class="pc-fiche-tete">
       <span class="pc-fiche-ph" data-pc-vign="${esc(sci)}"${_pcAnneauAttrs(sci, st)}></span>
       <div><h3 class="pc-titre">${esc(_pcNomFr(sci))}</h3>
-        <p class="pc-fiche-palier">${n ? `<span class="pc-pastille" style="--pc-palier:${PC_PALIERS[n - 1].anneau}"></span>${esc(PC_PALIERS[n - 1].nom)}` : 'Pas encore de palier'}<span class="pc-meta"> · record ${rec} d'affilée</span></p></div>
+        <p class="pc-fiche-palier">${n ? `<span class="pc-pastille" style="--pc-palier:${PC_PALIERS[n - 1].anneau}"></span>${esc(PC_PALIERS[n - 1].nom)}` : 'Pas encore de niveau'}<span class="pc-meta"> · record ${rec} d'affilée</span></p></div>
     </div>
     <div class="pc-echelle">${echelle}</div>
     <div class="pc-fiche-prog">${prog}${regle}</div>
@@ -27764,7 +27762,7 @@ function _pcGainsHtml(p){
     const P = PC_PALIERS[n - 1];
     return `<div class="pc-gain" style="--pc-teinte:${P.teinte}">
       <span class="pc-gain-ph" data-pc-vign="${esc(sci)}"${_pcAnneauAttrs(sci, null, n)}></span>
-      <span class="pc-gain-txt"><b>Nouveau palier : ${esc(P.nom)}</b><span>${esc(_pcNomFr(sci))}, ${P.seuil} bonnes réponses d'affilée.</span></span>
+      <span class="pc-gain-txt"><b>Nouveau niveau : ${esc(P.nom)}</b><span>${esc(_pcNomFr(sci))}, ${P.seuil} bonnes réponses d'affilée.</span></span>
     </div>`;
   }).join('')}</div>`;
 }
@@ -28319,6 +28317,7 @@ function _parcoursRender(){
   const accueil = _pc.vue !== 'chemin' && _pc.vue !== 'entr' && _pc.vue !== 'oiseau' && _pc.vue !== 'survie';
   box.classList.toggle('pc-haut', accueil);
   const intro = document.getElementById('pcIntro'); if(intro) intro.hidden = !accueil;
+  _pcSerieMaj(accueil);
   if(_pc.vue === 'chemin') _pcRenderChemin(box);
   else if(_pc.vue === 'entr') _pcRenderEntr(box);
   else if(_pc.vue === 'oiseau') _pcRenderOiseau(box);
@@ -28332,7 +28331,7 @@ const _pcRonds = (especes, st = _pcStats()) => `<span class="pc-ronds" aria-hidd
 // Accueil refait le 2026-10-17 (maquette C de notes-privees/maquettes/quiz-accueil-2/) : il
 // ressemble aux autres pages, colle en haut et pleine largeur, au lieu de cartes centrees au
 // milieu de l'ecran (« trop de blanc vide », Mathis). L'entrainement en boites comme celles de
-// Ma liste, les parcours en lignes comme son tableau des especes.
+// Ma liste, les parcours en lignes comme son tableau des especes. Les parcours d'abord depuis le 2026-12-23 (Mathis).
 function _pcRenderListe(box){
   const ouvert = PARCOURS_OUVERTS.map(P => {
     const n = P.etapes.length, best = _pcScores(P);
@@ -28353,10 +28352,6 @@ function _pcRenderListe(box){
       <span class="pc-ligne-vide" aria-hidden="true">-</span>
     </div>`).join('');
   box.innerHTML = `<div class="pc-accueil">
-    ${_pcSerieSectionHTML()}
-    ${_pcEntrSectionHTML()}
-    ${_pcSurvieOuverte() ? _pcSurvieSectionHTML() : ''}
-    ${_pcOiseauxSectionHTML()}
     <section class="pc-bloc" aria-labelledby="pcParcoursTitre">
       <h3 class="bloc-titre" id="pcParcoursTitre">Parcours <span class="bloc-titre-note">· ${PARCOURS_OUVERTS.length} ${PARCOURS_OUVERTS.length > 1 ? 'ouverts' : 'ouvert'}, ${PARCOURS_BIENTOT.length} à venir</span></h3>
       <div class="pc-tableau">
@@ -28364,6 +28359,9 @@ function _pcRenderListe(box){
         ${ouvert}${bientot}
       </div>
     </section>
+    ${_pcEntrSectionHTML()}
+    ${_pcSurvieOuverte() ? _pcSurvieSectionHTML() : ''}
+    ${_pcOiseauxSectionHTML()}
   </div>`;
 }
 function _pcRenderChemin(box){
@@ -28465,7 +28463,7 @@ function _pcBulleHTML(i, best, s){
   const st = _pcStats();
   const oiseaux = P.especes.slice(0, e.n).map((sci, j) => {
     const nom = esc(_pcNomFr(sci)), n = _pcPalier(_pcSerie(sci, st)[1]);
-    const palier = n ? `, palier ${esc(PC_PALIERS[n - 1].nom)}` : '';
+    const palier = n ? `, niveau ${esc(PC_PALIERS[n - 1].nom)}` : '';
     return `<span class="pc-bulle-oiseau${j === nouvelle ? ' neuf' : ''}" data-pc-vign="${esc(sci)}"${_pcAnneauAttrs(sci, st)} role="img" aria-label="${nom}${palier}${j === nouvelle ? ', nouvelle' : ''}" title="${nom}"></span>`;
   }).join('');
   let pied;
@@ -28481,8 +28479,8 @@ function _pcBulleHTML(i, best, s){
     <h4 class="pc-bulle-titre">${esc(e.titre)}</h4>
     <span class="pc-bulle-meta">${esc(_pcDescription(e))}</span>
     <div class="pc-bulle-oiseaux">${oiseaux}</div>
-    ${e.n < PC_PALIER_MIN_OISEAUX ? `<p class="pc-bulle-note">Les paliers comptent à partir de ${PC_PALIER_MIN_OISEAUX}&nbsp;oiseaux.</p>`
-      : e.type === 'chant' ? '<p class="pc-bulle-note">Choisir parmi 3 chants ne compte pas pour les paliers.</p>' : ''}${pied}`;
+    ${e.n < PC_PALIER_MIN_OISEAUX ? `<p class="pc-bulle-note">Avec moins de ${PC_PALIER_MIN_OISEAUX}&nbsp;oiseaux, tes réponses ne font pas monter leur niveau.</p>`
+      : e.type === 'chant' ? '<p class="pc-bulle-note">Choisir parmi 3 chants ne fait pas monter le niveau des oiseaux.</p>' : ''}${pied}`;
 }
 // Remplit les photos [data-pc-vign] d'un bloc (memes photos que le reste de l'appli).
 function _pcPhotos(box){

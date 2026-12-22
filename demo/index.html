@@ -134,11 +134,11 @@
 <!-- Preload le module principal : le browser commence le fetch de app.js des le premier
      scan du <head>, en parallele du parsing HTML, au lieu d'attendre le <script> tout en
      bas (~1000 lignes plus loin). Gain ~200-400ms sur 3G/4G. -->
-<link rel="modulepreload" href="app.js?v=706">
+<link rel="modulepreload" href="app.js?v=707">
 <!-- Preload aussi le CSS principal (deja bloquant mais explicite ici). Il porte le MEME ?v= qu'app.js :
      sans numero, GitHub Pages le laisse 10 min en cache (max-age=600) et un telephone a garde l'ancien CSS
      avec le nouvel app.js - panneau de la Carte invisible (Mathis sur iPhone, 2026-11-07). -->
-<link rel="preload" href="styles.css?v=706" as="style">
+<link rel="preload" href="styles.css?v=707" as="style">
 <!-- Preconnect anticipe l'ouverture TCP+TLS vers les CDN critiques (Leaflet, Firebase, iNat, xeno-canto). -->
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
@@ -157,7 +157,7 @@
 <!-- Les grappes de la Carte (choix de Mathis, 2026-10-23) : 34 Ko, après Leaflet dont elles ont besoin.
      Leur petite feuille de style (les animations) est réécrite dans styles.css, sans requête de plus. -->
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="" defer></script>
-<link rel="stylesheet" href="styles.css?v=706">
+<link rel="stylesheet" href="styles.css?v=707">
 
 <!-- Etat d'auth : au chargement, on ne sait pas encore si l'utilisateur est connecte.
      data-auth="pending" par defaut -> affiche un splash neutre (pas l'ecran de connexion).
@@ -1381,7 +1381,9 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
       <!-- Seule page sans titre jusqu'au 2026-10-05 : ajoute a la demande de Mathis, a la meme
            hauteur que les autres (meme section-head, meme padding haut de 20 px). -->
       <div class="section-head"><div><h2 class="page-title">Quiz</h2>
-        <p id="pcIntro">Apprends les chants famille par famille, ou entraîne-toi sur les oiseaux de ton choix.</p></div></div>
+        <p id="pcIntro">Apprends les chants famille par famille, ou entraîne-toi sur les oiseaux de ton choix.</p></div>
+        <!-- La série de jours, en petit (Mathis, 2026-12-23) : remplie par _pcSerieMaj() dans app.js. -->
+        <div id="pcSerie" class="pc-serie" hidden></div></div>
       <!-- Parcours en 7 etapes, facon Syrinx (2026-10-15, maquette C de
            notes-privees/maquettes/parcours-quiz/). Rempli par _parcoursRender() dans app.js. -->
       <div id="pcParcours" class="pc"></div>
@@ -1777,5 +1779,5 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
        leurs donnees s'affichent (docs/carte-donnees.md). -->
 </div>
 
-<script type="module" src="app.js?v=706"></script>
+<script type="module" src="app.js?v=707"></script>
 <div id="demoBandeau">🎬 Démonstration <span>- ligue, membres et listes entièrement inventés. Tout reste dans ton navigateur.</span></div>
