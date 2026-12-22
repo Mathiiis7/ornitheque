@@ -7548,7 +7548,7 @@ function applySnapshot(snap){
   if(me && document.activeElement!==nameInput){ nameInput.value = me.name; }
   $('#myStatus').textContent = '';
   // Une seule classe decide de ce que montre Ma liste (refonte du 2026-10-05) : les box
-  // « Ajouter », « Mon prenom » et « Retirer » ne paraissent qu'a un membre. Pas de
+  // « Ajouter » et « Retirer » ne paraissent qu'a un membre. Pas de
   // style.display en ligne ici : il passerait devant la grille des box.
   $('#leaguebar').classList.toggle('est-membre', !!me);
   _accueilMaj(me || null);
@@ -14303,6 +14303,7 @@ function fillProfile(me){
   const prof=$('#profile'); if(!prof) return;
   prof.style.display = (me && _profilEdition) ? 'block' : 'none';
   if(!me) return;
+  if(_profilEdition){ _placePrenom($('#profPrenomSlot')); _lockMyNameIfSet(); }
   const g=$('#profGoal'), d=$('#profDream'), fav=$('#profFav'), rr=$('#profRare'), st=$('#profStatus');
   if(document.activeElement!==g) g.value=me.goal||'';
   if(document.activeElement!==d) d.value=me.dream||'';
@@ -15047,20 +15048,17 @@ function _lockMyNameIfSet(){
     inp.readOnly = false; inp.classList.remove('locked');
     inp.title = hasName ? 'Modifiable pendant 24 h après inscription' : '';
   }
-  // Le title ne se voit pas au doigt : la fenetre « Mon prenom » le dit en toutes lettres.
+  // Le title ne se voit pas au doigt : le Profil le dit en toutes lettres, sous le champ.
   const note = $('#prenomVerrou');
   if(note) note.textContent = !hasName ? ''
     : inp.readOnly ? 'Ton prénom est verrouillé 24 h après ton inscription. Pour le changer, demande à un admin.'
     : 'Tu peux le changer pendant 24 h après ton inscription.';
-  // Verrouille, il n'y a rien a enregistrer : le bouton ferme, et le dit.
-  const ok = $('#prenomOk');
-  if(ok) ok.textContent = inp.readOnly ? 'Fermer' : 'Enregistrer';
 }
 
 /* ---------------- Ma liste : les box et leurs fenetres (refonte du 2026-10-05) ---------------- */
 // Un seul champ #myName pour toute l'appli : ses deux ecouteurs 'change' (reprise du depot en
 // attente, renommage) le suivent quand on le deplace. Pour qui arrive, il se pose dans la
-// derniere etape du tuto ; pour un membre, dans la fenetre « Mon prenom ».
+// derniere etape du tuto ou la fenetre de l'accueil ; pour un membre, dans « Modifier mon profil ».
 function _placePrenom(slot){
   const bloc = $('#meName');
   if(slot && bloc && bloc.parentNode !== slot) slot.appendChild(bloc);
@@ -15110,12 +15108,6 @@ $('#tutoSuivant')?.addEventListener('click', () => _tutoBouge(1));
 $('#tutoDialog')?.addEventListener('close', () => {
   _tutoVoie = null;
   if(!_depotEnAttente) $('#myStatus').textContent = '';
-});
-$('#mlBoxPrenom')?.addEventListener('click', () => {
-  _placePrenom($('#prenomSlot'));
-  _lockMyNameIfSet();
-  $('#prenomDialog').showModal();
-  $('#myName').focus();
 });
 // Le renommage part sur 'change', qui suit la sortie du champ. Echap ferme la fenetre sans
 // forcement la declencher : on fait sortir le champ AVANT la fermeture.
@@ -15229,7 +15221,7 @@ const GUIDE_ETAPES = [
   { vue:'pokedex', cible:'#pkdxCountry', titre:'Le pays',
     texte:"Choisis ici le pays : le Birdydex et les autres onglets le suivent. Un continent ou le monde se choisit aussi, pour le Birdydex seul." },
   { vue:'load', cible:'.tab[data-view="load"]', titre:'Ma liste',
-    texte:"Ta life list eBird. Tu la charges ou la mets à jour ici, tu ajoutes une espèce à la main et tu indiques ton prénom. Un clic sur une espèce ouvre sa fiche." },
+    texte:"Ta life list eBird. Tu la charges ou la mets à jour ici, et tu ajoutes une espèce à la main. Un clic sur une espèce ouvre sa fiche." },
   { vue:'ranking', cible:'.tab[data-view="ranking"]', titre:'Classement',
     texte:"Qui mène la ligue : au nombre d'espèces, ou à la rareté de ce que chacun a vu. Dessous, « Qui a vu quoi » compare les listes espèce par espèce." },
   { vue:'trophies', cible:'.tab[data-view="trophies"]', titre:'Trophées',

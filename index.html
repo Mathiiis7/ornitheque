@@ -49,11 +49,11 @@
 <!-- Preload le module principal : le browser commence le fetch de app.js des le premier
      scan du <head>, en parallele du parsing HTML, au lieu d'attendre le <script> tout en
      bas (~1000 lignes plus loin). Gain ~200-400ms sur 3G/4G. -->
-<link rel="modulepreload" href="app.js?v=702">
+<link rel="modulepreload" href="app.js?v=703">
 <!-- Preload aussi le CSS principal (deja bloquant mais explicite ici). Il porte le MEME ?v= qu'app.js :
      sans numero, GitHub Pages le laisse 10 min en cache (max-age=600) et un telephone a garde l'ancien CSS
      avec le nouvel app.js - panneau de la Carte invisible (Mathis sur iPhone, 2026-11-07). -->
-<link rel="preload" href="styles.css?v=702" as="style">
+<link rel="preload" href="styles.css?v=703" as="style">
 <!-- Preconnect anticipe l'ouverture TCP+TLS vers les CDN critiques (Leaflet, Firebase, iNat, xeno-canto). -->
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -76,7 +76,7 @@
 <!-- Les grappes de la Carte (choix de Mathis, 2026-10-23) : 34 Ko, après Leaflet dont elles ont besoin.
      Leur petite feuille de style (les animations) est réécrite dans styles.css, sans requête de plus. -->
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=" crossorigin="" defer></script>
-<link rel="stylesheet" href="styles.css?v=702">
+<link rel="stylesheet" href="styles.css?v=703">
 
 <!-- Etat d'auth : au chargement, on ne sait pas encore si l'utilisateur est connecte.
      data-auth="pending" par defaut -> affiche un splash neutre (pas l'ecran de connexion).
@@ -408,7 +408,7 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
     </div>
 
     <!-- Refonte du 2026-10-05, decidee par Mathis : la page n'affiche plus que la liste, et
-         au-dessus quatre box qui ouvrent chacune une fenetre. Le guide en blocs fleches, la ligne
+         au-dessus des box (trois depuis que le prenom est dans le Profil, 2026-12-22) qui ouvrent chacune une fenetre. Le guide en blocs fleches, la ligne
          prenom + retirer et le bloc vert « N especes chargees » ont disparu de la page.
          Les box « membre » ne paraissent qu'avec la classe .est-membre sur #leaguebar, posee
          par applySnapshot() : qui arrive ne voit que l'accueil et « Charger ma liste ». -->
@@ -438,10 +438,6 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
       <button type="button" class="ml-box ml-membre" id="mlBoxAjout">
         <span class="ml-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
         <span>Ajouter une espèce</span>
-      </button>
-      <button type="button" class="ml-box ml-membre" id="mlBoxPrenom">
-        <span class="ml-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
-        <span>Mon prénom</span>
       </button>
       <!-- La confirmation reste celle du navigateur (confirm), branchee sur #removeMineBtn -->
       <button type="button" class="ml-box ml-membre ml-box-danger" id="removeMineBtn">
@@ -490,7 +486,7 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
         <div class="tuto-pas" data-pas="fin" hidden>
           <!-- Le champ du prenom vient se poser ici pour qui n'est pas encore membre : il est exige
                avant le depot (voir handleFiles). Il n'existe qu'UNE fois, deplace entre ce creux
-               et celui de la fenetre « Mon prenom » par _placePrenom(). -->
+               et celui de l'accueil ou du Profil par _placePrenom(). -->
           <div class="ml-prenom-slot" id="tutoPrenomSlot">
             <div class="me-name" id="meName">
               <label for="myName">Ton prénom</label>
@@ -519,12 +515,10 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
     <dialog class="ml-dialog" id="prenomDialog" aria-labelledby="prenomTitre">
       <div class="ml-dialog-in">
         <div class="ml-dialog-head">
-          <h3 class="bloc-titre" id="prenomTitre">Mon prénom</h3>
+          <h3 class="bloc-titre" id="prenomTitre">Ton prénom</h3>
           <button type="button" class="ml-dialog-close" data-ferme aria-label="Fermer">✕</button>
         </div>
         <div class="ml-prenom-slot" id="prenomSlot"></div>
-        <!-- Le verrou des 24 h n'etait dit que dans un title, invisible au doigt : il s'ecrit ici -->
-        <p class="ml-note" id="prenomVerrou"></p>
         <div class="tuto-nav"><span></span><button type="button" class="btn" id="prenomOk" data-ferme>Enregistrer</button></div>
       </div>
     </dialog>
@@ -566,6 +560,9 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
       <div id="profilEmpty"></div>
       <div class="profile" id="profile" style="display:none;">
         <h3 class="bloc-titre" style="margin-bottom:10px;">Ta fiche <span class="bloc-titre-note">- visible par tout le groupe</span></h3>
+        <!-- Le champ du prenom (#meName, un seul pour toute l'appli) vient se poser ici pour un membre
+             (Mathis, 2026-12-22 ; c'etait une box de Ma liste). Le verrou des 24 h s'ecrit dessous. -->
+        <div class="prof-prenom"><div class="ml-prenom-slot" id="profPrenomSlot"></div><p class="ml-note" id="prenomVerrou"></p></div>
         <div class="prof-favs-edit">
           <div class="prof-avatar-label">Espèces préférées (jusqu'à 5)</div>
           <div class="prof-favs-chips" id="profFavChips"></div>
@@ -1699,4 +1696,4 @@ document.documentElement.setAttribute('data-theme', _theme);</script>
        leurs donnees s'affichent (docs/carte-donnees.md). -->
 </div>
 
-<script type="module" src="app.js?v=702"></script>
+<script type="module" src="app.js?v=703"></script>
